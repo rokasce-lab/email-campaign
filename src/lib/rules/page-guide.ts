@@ -72,6 +72,28 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
       { write: "A colour for one kind of product update", because: "The app knows only transactional and marketing, so a finer rule is not applied." },
     ],
   },
+  templateSlots: {
+    where: "Sets the named places in the product's email template: the badge, the default footer, and the content blocks it can leave out. Structure, spacing and fonts stay in the template.",
+    how: "Add a table with two columns, Slot and Value, and one row per slot. Write the slot's name and one of the values it takes, as below; a footer is the Braze content block's name. The app reads the table from the Confluence page itself, not from a PDF export.",
+    example: [
+      "Slot | Value",
+      "Badge | Personal offer",
+      "Default footer | V-footer-general-without-socials_LOC",
+      "V-Asian_Fonts_Pack_LOC | Left out",
+    ],
+    reads: {
+      templateSlots: [
+        { slot: "badge", value: "personal_offer" },
+        { slot: "footer", value: "V-footer-general-without-socials_LOC" },
+        { slot: "block:V-Asian_Fonts_Pack_LOC", value: "left_out" },
+      ],
+    },
+    mistakes: [
+      { write: "A badge on the NordPass page", because: "The NordPass template has no badge design, so the page can't be saved with one." },
+      { write: "“Logo: the white one”, or a colour", because: "Only the slots the template names can be set. A new layout or logo is built into the template by a developer." },
+      { write: "NordVPN's default footer on the General page", because: "Every product without its own then gets it." },
+    ],
+  },
 };
 
 /** Topics people keep on these pages that the app does not read from them, with where the app gets them instead. */
@@ -79,10 +101,10 @@ export const NOT_READ = [
   { id: "copy", label: "Copy rules", names: /\b(copy|tone|voice)\b/i, instead: "The copy AI follows the voice charter in Settings." },
   { id: "claims", label: "Claims", names: /\bclaim|competitor|benefit/i, instead: "The app has one list of banned phrases for every product, in Settings under Guardrails." },
   { id: "notes", label: "Notes and disclaimers", names: /note|disclaimer/i, instead: "A note on the page is not added to emails. Disclaimer texts are kept in Settings." },
-  { id: "badges", label: "Badges", names: /badge/i, instead: "The NordVPN badges are built into its email template. NordPass emails go without one." },
+  { id: "badges", label: "Badges", names: /badge/i, instead: "A product's default badge is set in its Template slots table, from the badges built into its email template. NordPass emails go without one." },
   { id: "app", label: "App messages", names: /app message|in-app|modal|fullscreen|notification|push|content card|banner/i, instead: "App message types and sizes are built into the app." },
   { id: "visuals", label: "Visual rules", names: /visual|design|brandbook|technical rules|text or symbols/i, instead: "The image AI follows the visual rules in Settings. Image sizes are built into the app." },
-  { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours, these are built into each product's email template." },
+  { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours and the Template slots table (badge, default footer, optional content blocks), these are built into each product's email template." },
 ] as const;
 
 export type NotReadId = (typeof NOT_READ)[number]["id"];
@@ -91,5 +113,5 @@ export type NotReadId = (typeof NOT_READ)[number]["id"];
 export const topicOf = (heading: string) => NOT_READ.find((t) => t.names.test(heading)) ?? null;
 
 /** Whether a heading announces something the app does read, so it is not listed as ignored. */
-const READ_HEADINGS: Record<RuleSection, RegExp> = { naming: /naming/i, footerBlocks: /footer/i, buttonColours: /^button|^colou?rs?\W*$/i };
+const READ_HEADINGS: Record<RuleSection, RegExp> = { naming: /naming/i, footerBlocks: /footer/i, buttonColours: /^button|^colou?rs?\W*$/i, templateSlots: /\bslots?\b/i };
 export const isReadHeading = (heading: string): boolean => RULE_SECTIONS.some((s) => READ_HEADINGS[s].test(heading.trim()));

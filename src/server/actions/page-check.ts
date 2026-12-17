@@ -44,8 +44,8 @@ export async function checkKnowledgePage(id: string): Promise<{ ok: true; report
 
   const [{ teamRules }, products] = await Promise.all([
     getConfig(),
-    db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug }).from(workstreams),
+    db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug, templateKit: workstreams.templateKit }).from(workstreams),
   ]);
-  const found = reading.ok ? reading : { proposal: { naming: null, footerBlocks: null, buttonColours: null }, problems: [] };
+  const found = reading.ok ? reading : { proposal: { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null }, problems: [] };
   return { ok: true, report: pageReport({ title: page.title, html: page.content.html, origin: page.origin }, found, teamRules, products) };
 }

@@ -40,9 +40,13 @@ function withoutEmptyColours(input: unknown): unknown {
   return colours && colours.transactional == null && colours.marketing == null ? { ...(input as object), buttonColours: null } : input;
 }
 
-/** The tool's input is the app's own schema, so the model cannot answer in a shape the app does not read. */
+/**
+ * The tool's input is the app's own schema, so the model cannot answer in a
+ * shape the app does not read. Template slots are left out: they are read from
+ * the page's table as written (template-slots.ts), never by the AI.
+ */
 function inputSchema(): Anthropic.Tool.InputSchema {
-  const { $schema: _drop, ...schema } = z.toJSONSchema(rulesProposal, { io: "input" }) as Record<string, unknown>;
+  const { $schema: _drop, ...schema } = z.toJSONSchema(rulesProposal.omit({ templateSlots: true }), { io: "input" }) as Record<string, unknown>;
   return schema as Anthropic.Tool.InputSchema;
 }
 

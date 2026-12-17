@@ -15,6 +15,8 @@ import {
   RULE_SECTIONS,
   scopeFromTitle,
   scopeLabel,
+  slotKitsFor,
+  templateSlotProblems,
   type Product,
   SECTION_LABELS,
   type RuleScope,
@@ -112,11 +114,17 @@ const sourceLine = (s: RuleSource) =>
   `From "${s.title}" (${s.origin.kind === "pdf" ? "PDF" : "Confluence"}), imported ${new Date(s.importedAt).toLocaleDateString()} by ${s.importedBy}.`;
 
 const covers = (p: RulesProposal): RuleSection[] =>
-  RULE_SECTIONS.filter((s) => (s === "footerBlocks" ? Boolean(p.footerBlocks?.length) : p[s] !== null));
+  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "templateSlots" ? Boolean(p[s]?.length) : p[s] !== null));
 
-const EMPTY: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null };
+const EMPTY: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null };
 
 type Proposal = Extract<RuleImport, { ok: true }>;
+
+/** What stops a reading being saved for these products: its own problems, and template slots their email template doesn't have. */
+const problemsFor = (proposal: Proposal, scope: RuleScope | "", products: Product[]): string[] => [
+  ...proposal.problems,
+  ...(scope && proposal.proposal.templateSlots ? templateSlotProblems(proposal.proposal.templateSlots, slotKitsFor(scope, products)) : []),
+];
 
 /** One page's reading beside the rules in use, for the admin to save or discard. */
 function ProposalReview({
@@ -146,6 +154,7 @@ function ProposalReview({
   const setScope = onScope ?? setOwn;
   const label = (s: RuleScope) => scopeLabel(s, products);
   const setOf = (s: RuleScope) => (s === "all" ? rules.all : (rules.products[s] ?? EMPTY));
+  const problems = problemsFor(proposal, scope, products);
 
   return (
     <div className="space-y-3 rounded-sm border border-secondary p-3">
@@ -182,7 +191,7 @@ function ProposalReview({
           </div>
         </div>
       ))}
-      {[...proposal.problems, ...(error ? [error] : [])].map((p) => (
+      {[...problems, ...(error ? [error] : [])].map((p) => (
         <p key={p} role="alert" className="bodyXs text-critical">
           {p}
         </p>
@@ -191,7 +200,7 @@ function ProposalReview({
         <Button
           type="button"
           variant="accent" size="sm"
-          disabled={pending || proposal.problems.length > 0 || scope === ""}
+          disabled={pending || problems.length > 0 || scope === ""}
           onClick={() =>
             start(async () => {
               const out = await saveTeamRules({ title: proposal.title, origin: proposal.origin, proposal: proposal.proposal, scope });
@@ -228,7 +237,7 @@ function CheckAllPages({ rules, products }: { rules: TeamRules; products: Produc
   const [saved, setSaved] = useState<Record<string, string>>({});
   const [scopes, setScopes] = useState<Record<string, RuleScope | "">>({});
   const waiting = (pages ?? []).flatMap((p) => (p.status === "proposal" && !saved[p.id] ? [{ ...p, proposal: p.proposal }] : []));
-  const ready = waiting.filter((p) => scopes[p.id] && p.proposal.problems.length === 0);
+  const ready = waiting.filter((p) => scopes[p.id] && problemsFor(p.proposal, scopes[p.id], products).length === 0);
 
   const saveAll = () =>
     start(async () => {
@@ -340,7 +349,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks and colours are removed, and campaigns are not checked against them until you import the pages again. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours and template slots are removed, and campaigns are not checked against them until you import the pages again. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });
@@ -465,7 +474,7 @@ export function TeamRulesSetting({
 
       {scopes.map((scope) => {
         const set = setOf(scope);
-        const held = RULE_SECTIONS.filter((s) => (s === "footerBlocks" ? Boolean(set.footerBlocks?.length) : set[s] !== null));
+        const held = covers(set);
         return (
           <div key={scope} className="space-y-2">
             <h3 className="bodyMdBold">{label(scope)}</h3>

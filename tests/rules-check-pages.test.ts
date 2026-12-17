@@ -35,8 +35,8 @@ const READS: Record<string, RulesProposal | null> = {
   "RT Comms AI": null,
   "Team notes": null,
   "Braze naming rules": null,
-  "Knowledge base (VPN)": { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#E02F1F" } },
-  "Knowledge base (General)": { naming: null, footerBlocks: ["V-footer-a_LOC"], buttonColours: null },
+  "Knowledge base (VPN)": { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#E02F1F" }, templateSlots: null },
+  "Knowledge base (General)": { naming: null, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, templateSlots: null },
 };
 const readTitles: string[] = [];
 
@@ -67,7 +67,7 @@ beforeAll(async () => {
   (await import("@/server/rules/extract")).__setRulesExtractorForTests(async (page) => {
     readTitles.push(page.title);
     const proposal = READS[page.title];
-    return { ok: true, proposal: proposal ?? { naming: null, footerBlocks: null, buttonColours: null }, meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 } };
+    return { ok: true, proposal: proposal ?? { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null }, meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 } };
   });
 });
 
@@ -118,7 +118,7 @@ describe("checking every knowledge-base page", () => {
 
   it("proposes a page whose rules changed", async () => {
     PAGES["200"].version = 15;
-    READS["Knowledge base (VPN)"] = { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#00CFB6" } };
+    READS["Knowledge base (VPN)"] = { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#00CFB6" }, templateSlots: null };
     expect(statuses(await check())["Knowledge base (VPN)"]).toBe("proposal");
   });
 });
@@ -143,7 +143,7 @@ describe("saves and checks that meet the admin's own choices", () => {
       { label: "Product name", kind: "oneOf", values: ["V"], optional: false, scope: "campaign", note: "" },
       { label: "Campaign type", kind: "words", values: [], optional: false, scope: "campaign", note: "" },
     ], examples: ["V-Retention"] } as const;
-    READS["Braze naming rules"] = { naming: structuredClone(naming) as never, footerBlocks: null, buttonColours: null };
+    READS["Braze naming rules"] = { naming: structuredClone(naming) as never, footerBlocks: null, buttonColours: null, templateSlots: null };
     PAGES["250"].version = 40;
     const first = (await check()).find((p) => p.title === "Braze naming rules")!;
     if (first.status !== "proposal") throw new Error(`expected a proposal, got ${first.status}`);
@@ -155,7 +155,7 @@ describe("saves and checks that meet the admin's own choices", () => {
     expect(again.status, "the page's rules are the ones in use, optional parts aside").toBe("same");
     expect((await check()).find((p) => p.title === "Braze naming rules")!.status).toBe("unchanged");
 
-    READS["Braze naming rules"] = { naming: { ...structuredClone(naming), examples: ["V-Retention", "V-Upgrade"] } as never, footerBlocks: null, buttonColours: null };
+    READS["Braze naming rules"] = { naming: { ...structuredClone(naming), examples: ["V-Retention", "V-Upgrade"] } as never, footerBlocks: null, buttonColours: null, templateSlots: null };
     PAGES["250"].version = 42;
     const changed = (await check()).find((p) => p.title === "Braze naming rules")!;
     if (changed.status !== "proposal") throw new Error(`expected a proposal, got ${changed.status}`);
@@ -184,7 +184,7 @@ describe("a page checked before the app read a section", () => {
     const { eq } = await import("drizzle-orm");
     const [row] = await m.db.select().from(m.schema.settings).where(eq(m.schema.settings.key, "teamRulesPageChecks"));
     const checks = row.value as Record<string, Record<string, unknown>>;
-    for (const c of Object.values(checks)) c.readFor = "naming,footerBlocks,buttonColours,emailColours";
+    for (const c of Object.values(checks)) c.readFor = "naming,footerBlocks,buttonColours,templateSlots,emailColours";
     await m.db.update(m.schema.settings).set({ value: checks as never }).where(eq(m.schema.settings.key, "teamRulesPageChecks"));
     const settled = Object.entries(checks).filter(([id, c]) => PAGES[id]?.version === c.version).map(([, c]) => c.title as string);
     expect(settled.length).toBeGreaterThan(0);
@@ -201,7 +201,7 @@ describe("removing every rule to start again", () => {
     const out = await m.rules.removeAllTeamRules();
     expect(out).toEqual({ ok: true, version: last + 1 });
     const after = await m.rules.readTeamRules();
-    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null });
+    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null, templateSlots: null });
     expect(after.products).toEqual({});
     expect(after.sources).toEqual([]);
     expect((await m.rules.listTeamRulesVersions())[0].summary).toBe("Removed all rules.");

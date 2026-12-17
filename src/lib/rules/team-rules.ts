@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KIT_INFO, slotTakes, TEMPLATE_KITS, templateKitOf, type TemplateKitId } from "@/lib/template-kits";
 
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
@@ -40,17 +41,27 @@ export const buttonColours = z
   .refine((c) => c.transactional !== null || c.marketing !== null, "A button colour needs at least one kind of email.");
 export type ButtonColours = z.infer<typeof buttonColours>;
 
-export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours"] as const;
+/**
+ * One row of a page's "Template slots" table: a slot of the product's email
+ * template and the value the page picks for it, as the template declares them
+ * (KIT_INFO). A row the page words in a way no template knows keeps the page's
+ * words, so the check can name them; such rules are never saved.
+ */
+export const templateSlotRow = z.object({ slot: z.string(), value: z.string() });
+export type TemplateSlotRow = z.infer<typeof templateSlotRow>;
+
+export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours", "templateSlots"] as const;
 export type RuleSection = (typeof RULE_SECTIONS)[number];
 
 export const SECTION_LABELS: Record<RuleSection, string> = {
   naming: "Braze naming rules",
   footerBlocks: "Footer content blocks",
   buttonColours: "Button colours",
+  templateSlots: "Template slots",
 };
 
-/** A product as the new-campaign picker lists it: a row of the workstreams table. */
-export type Product = { id: string; name: string; slug: string };
+/** A product as the new-campaign picker lists it: a row of the workstreams table, with its email template where known. */
+export type Product = { id: string; name: string; slug: string; templateKit?: string | null };
 
 /**
  * Who a page's rules are for: "all", or a product's id. The team names its pages
@@ -107,6 +118,8 @@ export const rulesProposal = z.object({
   naming: namingRules.nullable().default(null),
   footerBlocks: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).nullable().default(null),
   buttonColours: buttonColours.nullable().default(null),
+  /** Read from a table, never by the AI, so only a Confluence page gives them. */
+  templateSlots: z.array(templateSlotRow).nullable().default(null),
 });
 export type RulesProposal = z.infer<typeof rulesProposal>;
 
@@ -165,10 +178,13 @@ export function parseTeamRules(stored: unknown, products: Product[]): TeamRules 
   return parsed.success ? parsed.data : null;
 }
 
-/** The rules one campaign is checked against. */
-export type ProductRules = { naming: NamingRules | null; footerBlocks: string[]; buttonColours: ButtonColours | null };
+/** Slot id to value: the template slots one product's emails are built with. */
+export type TemplateSlotValues = Record<string, string>;
 
-/** A product's own rules, with the rules for all products filling each section, and each button colour, it leaves out. */
+/** The rules one campaign is checked against. */
+export type ProductRules = { naming: NamingRules | null; footerBlocks: string[]; buttonColours: ButtonColours | null; templateSlots: TemplateSlotValues };
+
+/** A product's own rules, with the rules for all products filling each section, and each button colour and template slot, it leaves out. */
 export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
   const all = rules.all;
   const own = productId ? rules.products[productId] : undefined;
@@ -178,6 +194,7 @@ export function rulesFor(rules: TeamRules, productId: string | null | undefined)
     naming: own?.naming ?? all.naming,
     footerBlocks: own?.footerBlocks?.length ? own.footerBlocks : (all.footerBlocks ?? []),
     buttonColours: transactional || marketing ? { transactional, marketing } : null,
+    templateSlots: Object.fromEntries([...(all.templateSlots ?? []), ...(own?.templateSlots ?? [])].map((r) => [r.slot, r.value])),
   };
 }
 
@@ -264,4 +281,59 @@ export function namingProblems(rules: NamingRules): string[] {
   if (problems.length) return problems;
   const pattern = namePattern(rules, "email");
   return rules.examples.filter((e) => !pattern.test(e)).map((e) => `The page's own example "${e}" does not follow these parts.`);
+}
+
+/* ---------------------------------------------------------- template slots */
+
+/** The templates a scope's slots must fit: the product's own, or every template for all products. */
+export function slotKitsFor(scope: RuleScope | null, products: Product[]): TemplateKitId[] {
+  const product = scope && scope !== "all" ? products.find((p) => p.id === scope) : undefined;
+  return product ? [templateKitOf(product.templateKit)] : [...TEMPLATE_KITS];
+}
+
+const slotsOf = (kits: TemplateKitId[]) => [...new Map(kits.flatMap((k) => KIT_INFO[k].slots).map((s) => [s.id, s])).values()];
+const kitNames = (kits: TemplateKitId[]) => kits.map((k) => KIT_INFO[k].name).join(" or ");
+
+/** The slot's name and a value's words, as a page writes them; the stored words when no template knows them. */
+export function slotWords(id: string, value?: string): { slot: string; value: string } {
+  const slot = slotsOf([...TEMPLATE_KITS]).find((s) => s.id === id);
+  const named = slot && slot.values !== "contentBlock" ? slot.values.find((v) => v.value === value) : undefined;
+  return { slot: slot?.label ?? id, value: named?.label ?? value ?? "" };
+}
+
+/**
+ * Why a page's template slots can't be saved for these templates: a slot none
+ * of them has, a slot set twice, or a value the slot doesn't take. A slot only
+ * some of them have (the badge, for all products) is checked against those and
+ * left out of the others' emails.
+ */
+export function templateSlotProblems(rows: TemplateSlotRow[], kits: TemplateKitId[]): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (!row.slot.trim()) {
+      problems.push(`A row has the value "${row.value}" and no slot.`);
+      continue;
+    }
+    const words = slotWords(row.slot, row.value);
+    const having = kits.filter((k) => KIT_INFO[k].slots.some((s) => s.id === row.slot));
+    if (having.length === 0) {
+      problems.push(`The ${kitNames(kits)} email template has no slot "${words.slot}". It has: ${slotsOf(kits).map((s) => s.label).join(", ")}.`);
+      continue;
+    }
+    if (seen.has(row.slot)) {
+      problems.push(`"${words.slot}" is set more than once. Keep one row for it.`);
+      continue;
+    }
+    seen.add(row.slot);
+    const slot = slotsOf(having).find((s) => s.id === row.slot)!;
+    if (!row.value.trim()) problems.push(`"${words.slot}" has no value.`);
+    else if (!having.every((k) => KIT_INFO[k].slots.some((s) => s.id === row.slot && slotTakes(s, row.value))))
+      problems.push(
+        slot.values === "contentBlock"
+          ? `"${words.slot}" is "${row.value}". It takes the name of a Braze content block, such as V-footer-general-without-socials_LOC.`
+          : `"${words.slot}" is "${words.value}". It can be: ${slot.values.map((v) => v.label).join(", ")}.`,
+      );
+  }
+  return problems;
 }

@@ -10,6 +10,7 @@ import {
 } from "@/lib/rules/team-rules";
 import { rulesExtractor } from "./extract";
 import type { RulePage } from "./sources";
+import { readTemplateSlots } from "./template-slots";
 
 export type RuleImport =
   | {
@@ -23,13 +24,17 @@ export type RuleImport =
     }
   | { ok: false; error: string; noRules?: true };
 
-/** What the AI reads from a page, checked but not saved. */
+/**
+ * What the AI reads from a page, and the template slots read from its table,
+ * checked but not saved. Whether the slots fit a product's template depends on
+ * who the page is for, so that is checked where the product is chosen.
+ */
 export async function propose(page: RulePage): Promise<RuleImport> {
   const read = await rulesExtractor()(page);
   if (!read.ok) return { ok: false, error: read.error };
-  const p = read.proposal;
+  const p = { ...read.proposal, templateSlots: page.content.type === "html" ? readTemplateSlots(page.content.html) : null };
   if (covers(p).length === 0)
-    return { ok: false, noRules: true, error: `"${page.title}" holds none of the rules the app checks: naming, footer blocks or button colours.` };
+    return { ok: false, noRules: true, error: `"${page.title}" holds none of the rules the app checks: naming, footer blocks, button colours or template slots.` };
   return {
     ok: true,
     title: page.title,
@@ -42,9 +47,9 @@ export async function propose(page: RulePage): Promise<RuleImport> {
 
 /** The sections a page states something for. */
 export const covers = (p: RulesProposal): RuleSection[] =>
-  RULE_SECTIONS.filter((s) => (s === "footerBlocks" ? Boolean(p.footerBlocks?.length) : p[s] !== null));
+  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "templateSlots" ? Boolean(p[s]?.length) : p[s] !== null));
 
-export const NO_SET: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null };
+export const NO_SET: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null };
 export const setOf = (rules: TeamRules, scope: RuleScope): RulesProposal => (scope === "all" ? rules.all : (rules.products[scope] ?? NO_SET));
 
 /** A value in a stable key order, for comparing rules. */

@@ -1,6 +1,7 @@
 import type { CheerioAPI } from "cheerio";
 import type { Element } from "domhandler";
 import { parseCopyLinks } from "@/lib/copy-links";
+import { KIT_INFO } from "@/lib/template-kits";
 import { esc, type IconSlot, type ImageSlot, type LinkHrefs, type SpacerHeight } from "../blocks";
 import { NORDPASS_MARKERS, NORDPASS_SHELL } from "./nordpass-shell";
 import type { ContentRegion, Finding, ShellOptions, TemplateKit } from "./types";
@@ -198,6 +199,7 @@ export const nordpass: TemplateKit = {
   shellBlocks: [],
   buttonColour: NP_BUTTON_GREEN,
   heroWidth: NP_HERO_WIDTH,
+  slots: KIT_INFO.nordpass.slots,
   renderShell,
   header,
   body,

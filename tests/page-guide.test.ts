@@ -6,7 +6,7 @@ import { pageReport } from "@/server/rules/page-check";
 
 const VPN = { id: "vpn", name: "NordVPN", slug: "nordvpn" };
 const PASS = { id: "pass", name: "NordPass", slug: "nordpass" };
-const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null };
+const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null };
 const origin = { kind: "confluence" as const, pageId: "1", version: 2 };
 const read = (p: Partial<RulesProposal>, problems: string[] = []) => ({ proposal: { ...NONE, ...p }, problems });
 

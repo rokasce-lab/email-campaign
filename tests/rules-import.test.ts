@@ -57,10 +57,10 @@ const NAMING: RulesProposal["naming"] = {
   examples: ["V-Retention-2y64-Main"],
 };
 const reads: Record<string, RulesProposal> = {
-  "RET-Braze template naming rules-011226-112054.pdf": { naming: NAMING, footerBlocks: null, buttonColours: null },
-  "RET-Knowledge base (General)-011226-111640.pdf": { naming: null, footerBlocks: ["V-footer-a_LOC", "V-footer-b_LOC"], buttonColours: null },
-  "Unrelated.pdf": { naming: null, footerBlocks: null, buttonColours: null },
-  "Broken naming.pdf": { naming: { ...NAMING!, examples: ["NotAName"] }, footerBlocks: null, buttonColours: null },
+  "RET-Braze template naming rules-011226-112054.pdf": { naming: NAMING, footerBlocks: null, buttonColours: null, templateSlots: null },
+  "RET-Knowledge base (General)-011226-111640.pdf": { naming: null, footerBlocks: ["V-footer-a_LOC", "V-footer-b_LOC"], buttonColours: null, templateSlots: null },
+  "Unrelated.pdf": { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null },
+  "Broken naming.pdf": { naming: { ...NAMING!, examples: ["NotAName"] }, footerBlocks: null, buttonColours: null, templateSlots: null },
 };
 
 beforeAll(async () => {
@@ -195,8 +195,8 @@ describe("importing the team's rules", () => {
       },
       products,
     )!;
-    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null });
-    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours } });
+    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, templateSlots: null });
+    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours, templateSlots: null } });
     expect(flat.sources.map((s) => s.scope)).toEqual(["all", "p-vpn", "all"]);
 
     const bySender = parseTeamRules(
@@ -230,7 +230,7 @@ describe("importing the team's rules", () => {
     };
     const rules = parseTeamRules(stored, [{ id: "p-pass", name: "NordPass", slug: "nordpass" }])!;
     expect(rules).not.toBeNull();
-    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button });
+    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button, templateSlots: {} });
     expect(rules.sources.map((s) => s.section)).toEqual(["buttonColours"]);
   });
 
