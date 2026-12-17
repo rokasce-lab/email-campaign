@@ -204,7 +204,7 @@ describe("removing every rule to start again", () => {
     const out = await m.rules.removeAllTeamRules();
     expect(out).toEqual({ ok: true, version: last + 1 });
     const after = await m.rules.readTeamRules();
-    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null });
+    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null, templateSlots: null });
     expect(after.products).toEqual({});
     expect(after.sources).toEqual([]);
     expect((await m.rules.listTeamRulesVersions())[0].summary).toBe("Removed all rules.");

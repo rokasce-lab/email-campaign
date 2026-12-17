@@ -1,6 +1,7 @@
 import type { CheerioAPI } from "cheerio";
 import type { Element } from "domhandler";
 import { HERO_DISPLAY_WIDTH } from "@/lib/schemas/asset-specs";
+import { KIT_INFO } from "@/lib/template-kits";
 import * as blocks from "../blocks";
 import type { ContentRegion, Finding, TemplateKit } from "./types";
 
@@ -78,6 +79,7 @@ export const nordvpn: TemplateKit = {
   shellBlocks: blocks.SHELL_BLOCKS,
   buttonColour: blocks.BUTTON_RED,
   heroWidth: HERO_DISPLAY_WIDTH,
+  slots: KIT_INFO.nordvpn.slots,
   renderShell: blocks.renderShell,
   header: blocks.header,
   body: blocks.body,

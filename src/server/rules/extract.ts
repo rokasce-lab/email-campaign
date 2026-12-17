@@ -6,8 +6,9 @@ import type { RulePage } from "./sources";
 
 /**
  * The sections the AI reads. The voice, the visual guidance and the examples
- * are read from the page as written (./guidance.ts), so the AI is not asked
- * for them and cannot answer them.
+ * are read from the page as written (./guidance.ts), and the template slots
+ * from its table (./template-slots.ts), so the AI is not asked for them and
+ * cannot answer them.
  */
 const aiSections = rulesProposal.pick({ naming: true, footerBlocks: true, buttonColours: true });
 export type AiReading = z.infer<typeof aiSections>;

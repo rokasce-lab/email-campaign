@@ -7,7 +7,7 @@ import { readGuidance } from "@/server/rules/guidance";
 
 const VPN = { id: "vpn", name: "NordVPN", slug: "nordvpn" };
 const PASS = { id: "pass", name: "NordPass", slug: "nordpass" };
-const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null };
+const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null, templateSlots: null };
 const origin = { kind: "confluence" as const, pageId: "1", version: 2 };
 const read = (p: Partial<RulesProposal>, problems: string[] = []) => ({ proposal: { ...NONE, ...p }, problems });
 

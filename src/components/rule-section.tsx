@@ -1,4 +1,4 @@
-import { describeName, type RuleSection, type RulesProposal } from "@/lib/rules/team-rules";
+import { describeName, slotWords, type RuleSection, type RulesProposal } from "@/lib/rules/team-rules";
 
 /** One section of the team rules, as read from a page or as saved. */
 export function SectionBody({ section, value }: { section: RuleSection; value: RulesProposal[RuleSection] }) {
@@ -40,6 +40,19 @@ export function SectionBody({ section, value }: { section: RuleSection; value: R
         {(value as string[]).map((b) => (
           <li key={b}>{b}</li>
         ))}
+      </ul>
+    );
+  if (section === "templateSlots")
+    return (
+      <ul className="space-y-1 bodyXs">
+        {(value as NonNullable<RulesProposal["templateSlots"]>).map((row, i) => {
+          const words = slotWords(row.slot, row.value);
+          return (
+            <li key={`${i}-${row.slot}`}>
+              {words.slot}: {row.slot === "footer" ? <span className="font-mono">{words.value}</span> : words.value}
+            </li>
+          );
+        })}
       </ul>
     );
   const colours = value as NonNullable<RulesProposal["buttonColours"]>;
