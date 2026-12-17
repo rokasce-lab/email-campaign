@@ -14,6 +14,7 @@ import {
   DISCLAIMERS,
   MARKETING_KINDS,
   MESSAGE_TYPES,
+  NO_BADGE,
   OFFER_DURATIONS,
   SENDERS,
   SPEC_CHANNELS,
@@ -52,6 +53,8 @@ import { GapList } from "@/components/gap-list";
 import { LinksField } from "@/components/spec-links-field";
 import { applyFill, type FillPatch } from "@/lib/spec/demo-fill";
 import { KIT_INFO, unavailableNote, type TemplateKitId } from "@/lib/template-kits";
+import { defaultBadgeOf } from "@/lib/spec/badge";
+import { optionLabel } from "@/lib/spec/labels";
 import type { KnowledgeHub } from "@/lib/knowledge/hub";
 
 type Deal = CampaignDetails["deal"];
@@ -115,6 +118,8 @@ export function SpecForm({
   const linkNote = unsetNote(dealLookup, d.deal.liquidLink, "link");
   const liveGaps = useMemo(() => detailsGaps(spec, rules.naming, templateKit), [spec, rules.naming, templateKit]);
   const kit = KIT_INFO[templateKit];
+  // Left unpicked, the email gets the badge the team's pages set for the product, so the picker says which.
+  const defaultBadge = defaultBadgeOf(rules.templateSlots, templateKit);
   const lacking = <T extends string>(all: readonly T[], has: readonly T[]) =>
     Object.fromEntries(all.filter((o) => !has.includes(o)).map((o) => [o, unavailableNote(templateKit)]));
   const gaps = savedGaps ?? liveGaps;
@@ -589,13 +594,19 @@ export function SpecForm({
             path="emailTemplate.badge"
             label={FIELD_LABELS.badge}
             optional="Optional"
-            options={BADGES}
+            options={[NO_BADGE, ...BADGES]}
+            labels={{ [NO_BADGE]: "No badge" }}
             choice={d.emailTemplate.badge.choice}
             other={d.emailTemplate.badge.other}
             onChange={(badge) => set("emailTemplate", { ...d.emailTemplate, badge })}
             disabled={readOnly}
             invalid={invalid("emailTemplate.badge")}
             otherLabel="Describe the new badge"
+            note={
+              d.emailTemplate.badge.choice === "" && defaultBadge
+                ? `Default from the team's pages: ${optionLabel(defaultBadge)}. Pick “No badge” to send the email without one.`
+                : undefined
+            }
           />
           <BlockField
             blocks={blocks}

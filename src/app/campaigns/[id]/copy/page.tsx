@@ -175,6 +175,8 @@ export default async function CopyPage({
   const canSend = Boolean(at && user && findTransition(at, "COPY_REVIEW", user.role));
   // Whoever may move the campaign on may also set a guardrail aside on it, with a reason.
   const canSetAside = Boolean(at && user && canAdvance(at, user.role));
+  // At Output the copy is signed off: what was set aside can still be withdrawn, but nothing new is set aside there.
+  const canSetAsideNew = canSetAside && at?.status !== "OUTPUT";
   // addQuotableFact is the requester's and refused once the campaign is done or cancelled.
   const canEditBrief =
     (user?.role === "retention" || user?.role === "admin") && !!at && !TERMINAL_STATES.includes(at.status);
@@ -247,7 +249,7 @@ export default async function CopyPage({
         ai={ai}
         versions={versions}
         canEditBrief={canEditBrief}
-        canSetAside={canSetAside}
+        canSetAside={canSetAsideNew}
         deal={spec?.details.deal ?? null}
         inReview={inReview}
         initialGeneration={generation}

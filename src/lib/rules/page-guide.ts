@@ -150,7 +150,7 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
   },
   bannedPhrases: {
     where: "Looked for in every line of this product's copy, in place of the banned phrases in Settings. A banned phrase holds the campaign until the copy changes or someone overrides it with a reason.",
-    how: "Make a table whose first row names a “Banned phrases” column, and write one phrase in each row. Other columns, such as Why, are for people. A product's own list takes the place of the General page's.",
+    how: "Make a table whose first row names a “Banned phrases” column, and write one phrase in each row. Other columns, such as Why, are for people. A product's own list takes the place of the General page's. To remove them all, keep the table with only its heading row. Deleting the whole table instead keeps the ones saved before.",
     example: ["Banned phrases", "Banned phrases | Why", "100% secure | No service can promise it.", "unhackable | Nothing is."],
     reads: { bannedPhrases: ["100% secure", "unhackable"] },
     mistakes: [
@@ -160,14 +160,14 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
   },
   warningPhrases: {
     where: "Looked for in every line of this product's copy, in place of the warning phrases in Settings, and shown as a warning: words that spam filters dislike.",
-    how: "Make a table whose first row names a “Warning phrases” column, and write one phrase in each row. A product's own list takes the place of the General page's.",
+    how: "Make a table whose first row names a “Warning phrases” column, and write one phrase in each row. A product's own list takes the place of the General page's. To remove them all, keep the table with only its heading row. Deleting the whole table instead keeps the ones saved before.",
     example: ["Warning phrases | Why", "act now | Reads as spam.", "click here | Says nothing about where the link goes."],
     reads: { warningPhrases: ["act now", "click here"] },
     mistakes: [{ write: "The same phrase as a banned and a warning phrase", because: "It is then both blocked and warned about. Keep it in one list." }],
   },
   allowedLinks: {
     where: "Links this product's copy may carry without them being on the campaign's fact sheet, such as the product's own site. Every other link is still checked against the fact sheet.",
-    how: "Make a table whose first row names an “Allowed links” column, and write one https address or site in each row. A site such as nordvpn.com allows every page on it; an address allows that page and the pages under it.",
+    how: "Make a table whose first row names an “Allowed links” column, and write one https address or site in each row. A site such as nordvpn.com allows every page on it, on www.nordvpn.com too; an address allows that page and the pages under it. To remove them all, keep the table with only its heading row. Deleting the whole table instead keeps the ones saved before.",
     example: ["Allowed links | What it is", "nordvpn.com | Our site", "https://support.nordvpn.com/billing | Billing help"],
     reads: { allowedLinks: ["https://nordvpn.com", "https://support.nordvpn.com/billing"] },
     mistakes: [
@@ -177,14 +177,14 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
   },
   disclaimerWording: {
     where: "Warns when an email's body carries wording only a disclaimer may, so legal text comes from the disclaimer library. Takes the place of the app's own list of such wording.",
-    how: "Make a table whose first row names a “Disclaimer wording” column, and write one phrase in each row, as the disclaimer says it.",
+    how: "Make a table whose first row names a “Disclaimer wording” column, and write one phrase in each row, as the disclaimer says it. To remove them all, keep the table with only its heading row. Deleting the whole table instead keeps the ones saved before.",
     example: ["Disclaimer wording | Disclaimer", "automatically renews | Subscription", "prices may appear in a different currency | Currency"],
     reads: { disclaimerWording: ["automatically renews", "prices may appear in a different currency"] },
     mistakes: [{ write: "A whole disclaimer, word for word", because: "A body that says part of it is not caught. Write the phrases that give it away." }],
   },
   checks: {
     where: "Run on this product's copy on every save, each as its own rule with the good example shown beside its finding. A check advises until an admin sets it to Block under Rule states, and can be overridden or skipped on a campaign like any rule.",
-    how: "Make a table whose first row names the columns Rule, Check, Field, When, Values, Good, Not this and Why. Check is Must not contain, Must contain, Maximum characters or Maximum words. Field is Subject, Pre-header, Header, Body, Offer line, CTA, Copy on the visual or Any text. When can be empty, or name message types (Transactional, Marketing), channels (Email, Push, In-app, Content card, Banner) or sends (Main, Reminder). Values are the words to look for, separated by semicolons, or one number. The app tests each check on its own Good and Not this and refuses one that gets either wrong.",
+    how: "Make a table whose first row names the columns Rule, Check, Field, When, Values, Good, Not this and Why. Check is Must not contain, Must contain, Maximum characters or Maximum words. Field is Subject, Pre-header, Header, Body, Offer line, CTA, Copy on the visual or Any text. When can be empty, or name message types (Transactional, Marketing), channels (Email, Push, In-app, Content card, Banner) or sends (Main, Reminder). Values are the words to look for, separated by semicolons, or one number. The app tests each check on its own Good and Not this and refuses one that gets either wrong. To remove them all, keep the table with only its heading row. Deleting the whole table instead keeps the ones saved before.",
     example: [
       "Checks",
       "Rule | Check | Field | When | Values | Good | Not this | Why",
@@ -252,10 +252,22 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
 
 /** Topics people keep on these pages that the app does not read from them, with where the app gets them instead. */
 export const NOT_READ = [
+  {
+    id: "copy",
+    label: "Copy rules",
+    names: /\b(copy|tone|voice)\b/i,
+    instead: "Copy guidance is read only under a heading named exactly “Voice”, “Copy voice”, “Voice and tone” or “Tone of voice”. Rename this heading to one of those, or the copy AI does not see what is under it. A table with Topic and Good columns is read as examples under any heading.",
+  },
   { id: "claims", label: "Claims", names: /\bclaim|competitor|benefit/i, instead: "Claims written as text are not read. List the phrases copy must never use in a Banned phrases table, or write a check with a good and a not-this example." },
   { id: "notes", label: "Notes and disclaimers", names: /note|disclaimer/i, instead: "A note on the page is not added to emails. Disclaimer texts are kept in Settings; a Disclaimer wording table lists the wording only a disclaimer may carry." },
   { id: "badges", label: "Badges", names: /badge/i, instead: "A product's default badge is set in its Template slots table, from the badges built into its email template. NordPass emails go without one." },
   { id: "app", label: "App messages", names: /app message|in-app|modal|fullscreen|notification|push|content card|banner/i, instead: "App message types are built into the app. Push lengths can be set in a Limits table." },
+  {
+    id: "visuals",
+    label: "Visual rules",
+    names: /visual|design|brandbook|technical rules|text or symbols/i,
+    instead: "Visual guidance is read only under a heading named exactly “Visual guidance” or “Visual guidelines”. Rename this heading to one of those, or the image AI does not see what is under it. Image sizes are built into the app.",
+  },
   { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours and the Template slots table (badge, default footer, optional content blocks), these are built into each product's email template." },
 ] as const;
 

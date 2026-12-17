@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { briefFacts } from "@/lib/schemas/brief";
 import { checkUrls } from "@/server/guardrails/urls";
+import { allowedLink } from "@/server/rules/check-tables";
 
 const facts = briefFacts.parse({
   urls: [
@@ -45,5 +46,59 @@ describe("domains written without https://", () => {
   });
   it("does not read abbreviations as sites", () => {
     expect(flaggedDeep("e.g. at 9 a.m., i.e. today, in the U.S. and the U.K.")).toEqual([]);
+  });
+});
+
+describe("a site a page allows", () => {
+  const none = briefFacts.parse({ urls: [] });
+  const site = allowedLink("nordvpn.com");
+  const page = allowedLink("https://support.nordvpn.com/billing");
+  const allowed = ["url" in site ? site.url : "", "url" in page ? page.url : ""];
+  const flaggedWith = (text: string) => checkUrls(text, none, "body", allowed).filter((f) => f.rule === "url_allowlist").map((f) => f.span);
+
+  it("allows every page on it, written with www. or without, as a full link or bare", () => {
+    expect(allowed[0]).toBe("https://nordvpn.com");
+    expect(flaggedWith("See https://www.nordvpn.com/pricing")).toEqual([]);
+    expect(flaggedWith("See https://nordvpn.com/pricing")).toEqual([]);
+    expect(flaggedWith("See www.nordvpn.com/pricing")).toEqual([]);
+  });
+
+  it("keeps an allowed address to its own page and the pages under it, with www. or without", () => {
+    expect(flaggedWith("See https://support.nordvpn.com/billing/refunds")).toEqual([]);
+    expect(flaggedWith("See https://www.support.nordvpn.com/billing")).toEqual([]);
+    expect(flaggedWith("See https://support.nordvpn.com/other")).toEqual(["https://support.nordvpn.com/other"]);
+    expect(flaggedWith("See https://nordvpn.support.com/billing")).toEqual(["https://nordvpn.support.com/billing"]);
+  });
+
+  it("allows no other site, nor its look-alikes, nor a link with credentials", () => {
+    expect(flaggedWith("See https://www.nordvpn.com.evil.io/x")).toEqual(["https://www.nordvpn.com.evil.io/x"]);
+    expect(flaggedWith("See https://nordvpn.com@evil.io/x")).toEqual(["https://nordvpn.com@evil.io/x"]);
+    expect(flaggedWith("See https://www.nordvpn.com:8443/x")).toEqual(["https://www.nordvpn.com:8443/x"]);
+  });
+
+});
+
+describe("www. on a fact-sheet link", () => {
+  it("is the same site, so copy may write it either way", () => {
+    expect(flagged("See https://www.nordvpn.com/pricing")).toEqual([]);
+    expect(flagged("Go to https://www.nordvpn.com/deal/winter?utm_source=email")).toEqual([]);
+    const www = briefFacts.parse({ urls: [{ key: "deal", label: "Deal", url: "https://www.nordvpn.com/deal/winter" }] });
+    const flaggedWww = (text: string) => checkUrls(text, www, "body").filter((f) => f.rule === "url_allowlist").map((f) => f.span);
+    expect(flaggedWww("Go to https://nordvpn.com/deal/winter")).toEqual([]);
+  });
+
+  it("still holds the link to the page the fact sheet names, to https, and to no other site", () => {
+    const deepOnly = briefFacts.parse({ urls: [{ key: "deal", label: "Deal", url: "https://nordvpn.com/deal/winter" }] });
+    const flaggedDeep = (text: string) => checkUrls(text, deepOnly, "body").filter((f) => f.rule === "url_allowlist").map((f) => f.span);
+    expect(flaggedDeep("See https://www.nordvpn.com/pricing")).toEqual(["https://www.nordvpn.com/pricing"]);
+    expect(flaggedDeep("See http://www.nordvpn.com/deal/winter")).toEqual(["http://www.nordvpn.com/deal/winter"]);
+    expect(flaggedDeep("See https://www.nordvpn.com.evil.io/deal/winter")).toEqual(["https://www.nordvpn.com.evil.io/deal/winter"]);
+    expect(flaggedDeep("See https://www2.nordvpn.com/deal/winter")).toEqual(["https://www2.nordvpn.com/deal/winter"]);
+  });
+
+  it("does not let an internal host through, whatever the fact sheet says", () => {
+    const internal = briefFacts.parse({ urls: [{ key: "doc", label: "Doc", url: "https://docs.google.com/document/d/1" }] });
+    const found = checkUrls("See https://www.docs.google.com/document/d/1", internal, "body").map((f) => f.rule);
+    expect(found).toEqual(["url_forbidden_host"]);
   });
 });

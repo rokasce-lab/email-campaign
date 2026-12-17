@@ -296,14 +296,18 @@ export type MoveResult = { ok: true } | { ok: false; reason: string; blockers: B
  */
 export async function tryMoveCampaign(campaignId: string, move: Move, note?: string): Promise<MoveResult> {
   const user = await requireUser();
-  let signed: ApprovalGate | null;
+  let moved: { signed: ApprovalGate | null; lapsed: number };
   try {
-    signed = transition({ campaignId, move, user, note });
+    moved = transition({ campaignId, move, user, note });
   } catch (e) {
     if (e instanceof TransitionError) return { ok: false, reason: e.message, blockers: e.blockers };
     throw e;
   }
-  if (signed === "copy") await keepAsExamples(campaignId, user.id);
+  if (moved.signed === "copy") await keepAsExamples(campaignId, user.id);
+  // Exceptions given at Copywriter review lapsed with a move back before it: the copy is checked again without them.
+  if (moved.lapsed > 0)
+    for (const item of await db.query.contentItems.findMany({ where: eq(contentItems.campaignId, campaignId) }))
+      if (item.currentVersionId) await relintCurrentVersion(item);
   revalidatePath(`/campaigns/${campaignId}`, "layout");
   return { ok: true };
 }

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { KIT_INFO, slotTakes, TEMPLATE_KITS, templateKitOf, type TemplateKitId } from "@/lib/template-kits";
 import { teamRuleStates, type RuleStates } from "./rule-states";
-import { listEntries, pageLimits, teamChecks, type PageLimits, type TeamCheck } from "./team-checks";
+import type { Limits } from "@/server/guardrails/lint";
+import { limitsOutOfOrder, listEntries, orderedLimits, PAGE_LIMITS, pageLimits, teamChecks, type PageLimitKey, type PageLimits, type TeamCheck } from "./team-checks";
 
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
@@ -192,6 +193,19 @@ export const sectionHeld = (set: RulesProposal, section: RuleSection): boolean =
   return value !== null;
 };
 
+/** The sections a page gives in a table of their own, which it can clear by keeping the table with only its first row. */
+export const CLEARABLE_SECTIONS = ["bannedPhrases", "warningPhrases", "allowedLinks", "disclaimerWording", "checks"] as const satisfies readonly RuleSection[];
+
+/**
+ * Whether a page clears a section: its table is there with only its first
+ * row, read as an empty list. Saving such a page removes what that section
+ * held for its products, as if no page had given it.
+ */
+export const sectionCleared = (set: RulesProposal, section: RuleSection): boolean => {
+  const value = set[section];
+  return (CLEARABLE_SECTIONS as readonly RuleSection[]).includes(section) && Array.isArray(value) && value.length === 0;
+};
+
 export const teamRules = z.object({
   all: rulesProposal.prefault({}),
   products: z.record(z.string(), rulesProposal).default({}),
@@ -277,7 +291,8 @@ export type ProductRules = {
  * the visual ones the General page gives. Each list is the product's own when
  * its page gives one, or else the General page's. Checks are filled by rule, so
  * a product page can change one of the General page's checks by giving it the
- * same name, and limits one by one.
+ * same name, and limits one by one, with a lower limit kept from landing above
+ * the upper one the other page sets.
  */
 export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
   const all = rules.all;
@@ -302,8 +317,73 @@ export function rulesFor(rules: TeamRules, productId: string | null | undefined)
     allowedLinks: list(own?.allowedLinks, all.allowedLinks),
     disclaimerWording: list(own?.disclaimerWording, all.disclaimerWording),
     checks: [...(own?.checks ?? []), ...(all.checks ?? []).filter((c) => !own?.checks?.some((o) => o.id === c.id))],
-    limits: Object.keys(limits).length ? limits : null,
+    limits: Object.keys(limits).length ? orderedLimits(limits, limits) : null,
   };
+}
+
+/** One limit where a campaign's limits are put together: its number and who set it, a page by its title or Settings. */
+type LimitSide = { key: PageLimitKey; value: number; from: string };
+
+/**
+ * The pairs that would be out of order once the General page's, a product's
+ * page's and Settings' limits are put together, for every product's campaigns
+ * or, given `scope`, for those its rules decide. Each page checks its own
+ * pairs when it is read; this checks them across pages and Settings. A
+ * product's clash is its own only where its page sets one of the two:
+ * otherwise it is the General page's, said once for every product.
+ */
+function limitClashes(rules: TeamRules, settings: Limits, products: Product[], scope?: RuleScope) {
+  const ids = scope === "all" ? [null] : scope ? [scope] : [null, ...products.map((p) => p.id).filter((id) => rules.products[id]?.limits)];
+  const pageTitle = (scope: RuleScope, fallback: string) => {
+    const title = rules.sources.find((x) => x.section === "limits" && x.scope === scope)?.title;
+    return title ? `the page "${title}"` : fallback;
+  };
+  return ids.flatMap((id) => {
+    const own = id ? rules.products[id]?.limits : undefined;
+    const pages: PageLimits = { ...rules.all.limits, ...own };
+    const merged: Limits = { ...settings, ...pages };
+    const side = (key: PageLimitKey): LimitSide => ({
+      key,
+      value: merged[key],
+      from:
+        id && own?.[key] !== undefined
+          ? pageTitle(id, `${scopeLabel(id, products)}'s page`)
+          : rules.all.limits?.[key] !== undefined
+            ? pageTitle("all", "the General page")
+            : "Guardrail limits in Settings",
+    });
+    return limitsOutOfOrder(merged, pages)
+      .filter(([low, high]) => !id || own?.[low] !== undefined || own?.[high] !== undefined)
+      .map(([low, high]) => ({ who: id ? `${scopeLabel(id, products)} campaigns` : "every product's campaigns", low: side(low), high: side(high) }));
+  });
+}
+
+const limitName = (key: PageLimitKey) => `“${PAGE_LIMITS[key].label}”`;
+
+/** Why a save would leave a campaign's limits out of order, said for the person saving: both numbers, where each comes from, and what to do. */
+export function limitConflicts(rules: TeamRules, settings: Limits, products: Product[]): string[] {
+  const problems = limitClashes(rules, settings, products).map(
+    ({ who, low, high }) =>
+      `For ${who}, ${low.from} sets ${limitName(low.key)} to ${low.value}, and ${high.from} sets ${limitName(high.key)} to ${high.value}. ` +
+      `${limitName(low.key)} can't be more than ${limitName(high.key)}, so nothing was saved. Change one of the two numbers, then save again.`,
+  );
+  return [...new Set(problems)];
+}
+
+/**
+ * Where the numbers campaigns are checked and written to differ from what a
+ * page says, for limits saved out of order before saves were checked: the
+ * lower one is brought down to the upper one, and the admin is told so.
+ */
+export function limitNotices(rules: TeamRules, settings: Limits, products: Product[], scope: RuleScope): string[] {
+  // A page not matched to a product reaches no campaign until it is.
+  if (scope !== "all" && !products.some((p) => p.id === scope)) return [];
+  const problems = limitClashes(rules, settings, products, scope).map(
+    ({ who, low, high }) =>
+      `${who.charAt(0).toUpperCase()}${who.slice(1)} use ${high.value} for ${limitName(low.key)}, not the ${low.value} ${low.from} sets: ` +
+      `${high.from} sets ${limitName(high.key)} to ${high.value}, and ${limitName(low.key)} can't be more than that. Change one of the two numbers so they agree.`,
+  );
+  return [...new Set(problems)];
 }
 
 const list = (own: string[] | null | undefined, all: string[] | null): string[] | null => (own?.length ? own : all?.length ? all : null);

@@ -13,6 +13,8 @@ import {
 import { requireRole } from "@/server/auth";
 import { addApprovedExamples } from "@/server/examples/promote";
 import { getConfig, setConfig, type AppConfig } from "@/server/config";
+import { limitConflicts } from "@/lib/rules/team-rules";
+import type { Limits } from "@/server/guardrails/lint";
 import { logEvent } from "@/server/workflow/engine";
 import { brazeTestUsers } from "@/lib/braze-test-users";
 import { canvasTemplates } from "@/lib/canvas-templates";
@@ -162,6 +164,13 @@ export async function updateJsonSetting(
         ok: false,
         error: `Missing required field(s): ${missing.join(", ")}. Edit the existing object rather than replacing it.`,
       };
+    // A limit the team's pages leave to Settings must stay in order with the ones they set.
+    if (key === "limits") {
+      const products = await db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug }).from(workstreams);
+      const before = limitConflicts(current.teamRules, current.limits, products);
+      const conflicts = limitConflicts(current.teamRules, parsed as Limits, products).filter((c) => !before.includes(c));
+      if (conflicts.length > 0) return { ok: false, error: conflicts.join(" ") };
+    }
   }
 
   await setConfig(key, parsed, user.id);

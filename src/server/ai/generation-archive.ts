@@ -8,6 +8,7 @@ import { db } from "@/server/db";
 import { aiGenerations } from "@/server/db/schema";
 import type { GenerateRequest, GenerateResult } from "./provider";
 import { aiArchive } from "@/server/assets/store";
+import { teamRulesVersionInUse } from "@/server/rules/version";
 
 export async function latestGenerationId(campaignId: string): Promise<string | null> {
   const row = await db.query.aiGenerations.findFirst({
@@ -63,6 +64,7 @@ export async function archive(args: {
       purpose: args.purpose,
       model: args.model,
       promptVersion: meta?.promptVersion ?? "n/a",
+      teamRulesVersion: await teamRulesVersionInUse(),
       inputTokens: meta?.inputTokens ?? null,
       outputTokens: meta?.outputTokens ?? null,
       cacheReadTokens: meta?.cacheReadTokens ?? null,

@@ -11,10 +11,13 @@ import { useConfirm } from "@/components/dialog";
 import { SectionBody } from "@/components/rule-section";
 import { RulesImpactPreview } from "@/components/rules-impact";
 import type { RuleImport } from "@/server/rules/reading";
+import type { Limits } from "@/server/guardrails/lint";
 import {
+  limitNotices,
   namingProblems,
   RULE_SECTIONS,
   scopeFromTitle,
+  sectionCleared,
   sectionHeld,
   scopeLabel,
   slotKitsFor,
@@ -117,6 +120,9 @@ const sourceLine = (s: RuleSource) =>
 
 const covers = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s));
 
+/** What a reading would change: the sections it gives, and the ones it clears with a table left with only its first row. */
+const changes = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s) || sectionCleared(p, s));
+
 const EMPTY: RulesProposal = {
   naming: null,
   footerBlocks: null,
@@ -192,7 +198,7 @@ function ProposalReview({
           The title names a product that isn&apos;t in the product list. Choose who these rules are for, or add the product under Products first.
         </p>
       )}
-      {covers(proposal.proposal).map((s) => (
+      {changes(proposal.proposal).map((s) => (
         <div key={s} className="grid gap-3 md:grid-cols-2">
           <div>
             <p className="bodyXsMedium">
@@ -202,7 +208,11 @@ function ProposalReview({
           </div>
           <div>
             <p className="bodyXsMedium">{SECTION_LABELS[s]}: from this page</p>
-            <SectionBody section={s} value={proposal.proposal[s]} />
+            {sectionCleared(proposal.proposal, s) ? (
+              <p className="bodyXs text-tertiary">None. The page has this table with only its heading row, so saving removes the ones saved before.</p>
+            ) : (
+              <SectionBody section={s} value={proposal.proposal[s]} />
+            )}
           </div>
         </div>
       ))}
@@ -367,7 +377,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. Your Block, Advise and Off choices under Rule states stay as they are. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });
@@ -465,11 +475,14 @@ export function TeamRulesSetting({
   versions,
   products,
   confluenceConnected,
+  settingsLimits,
 }: {
   rules: TeamRules;
   versions: RulesVersion[];
   products: Product[];
   confluenceConnected: boolean;
+  /** Guardrail limits in Settings, to say where a page's limit is not the one campaigns get. */
+  settingsLimits: Limits;
 }) {
   const scopes: RuleScope[] = ["all", ...products.map((p) => p.id), ...Object.keys(rules.products).filter((id) => !products.some((p) => p.id === id))];
   const setOf = (scope: RuleScope) => (scope === "all" ? rules.all : (rules.products[scope] ?? EMPTY));
@@ -541,6 +554,12 @@ export function TeamRulesSetting({
                     <dd className="mt-1 space-y-1">
                       <SectionBody section={s} value={set[s]} />
                       {source && <p className="bodyXs text-tertiary">{sourceLine(source)}</p>}
+                      {s === "limits" &&
+                        limitNotices(rules, settingsLimits, products, scope).map((notice) => (
+                          <p key={notice} role="status" className="bodyXs text-warning">
+                            {notice}
+                          </p>
+                        ))}
                       {s === "naming" && naming && (
                         <NamingOptional key={naming.parts.map((p) => p.label).join("\n")} naming={naming} scope={scope} />
                       )}

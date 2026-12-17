@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
+  limitConflicts,
   namingProblems,
   type NamingRules,
   NO_RULES,
   parseTeamRules,
   type RuleScope,
+  type RuleSection,
   type RuleSource,
   type RulesProposal as RuleSet,
   RULE_SECTIONS,
@@ -28,7 +30,7 @@ import { db } from "@/server/db";
 import { settings, teamRulesVersions, users, workstreams } from "@/server/db/schema";
 import { getConfig } from "@/server/config";
 import { confluenceConfig, listKnowledgePages } from "@/server/knowledge/confluence";
-import { covers, propose, ruleContentOf, type RuleImport, sameAsInUse, setOf, withOptionalFrom } from "@/server/rules/reading";
+import { clears, covers, propose, ruleContentOf, type RuleImport, sameAsInUse, setOf, withOptionalFrom } from "@/server/rules/reading";
 import { allowedLink } from "@/server/rules/check-tables";
 import { pageFromConfluence, pageFromPdf } from "@/server/rules/sources";
 import { rulesImpact, type RulesImpact } from "@/server/rules/impact";
@@ -125,10 +127,12 @@ async function knownScope(scope: string): Promise<boolean> {
   return scope === "all" || (await products()).some((p) => p.id === scope);
 }
 
-/** The rules with a page's proposal in place of the sections it covers, for its products. */
+/** The rules with a page's proposal in place of the sections it covers, and none for the sections it clears, for its products. */
 function withProposal(current: TeamRules, scope: RuleScope, proposal: RuleSet, source: Omit<RuleSource, "section" | "scope">): TeamRules {
   const covered = covers(proposal);
+  const cleared = clears(proposal);
   const had = setOf(current, scope);
+  const kept = <S extends RuleSection>(section: S): RuleSet[S] => (cleared.includes(section) ? null : had[section]);
   return {
     ...withSet(current, scope, {
       naming: covered.includes("naming") && proposal.naming ? withOptionalFrom(proposal.naming, had.naming) : had.naming,
@@ -138,15 +142,15 @@ function withProposal(current: TeamRules, scope: RuleScope, proposal: RuleSet, s
       visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
       examples: covered.includes("examples") ? proposal.examples : had.examples,
       templateSlots: covered.includes("templateSlots") ? proposal.templateSlots : had.templateSlots,
-      bannedPhrases: covered.includes("bannedPhrases") ? proposal.bannedPhrases : had.bannedPhrases,
-      warningPhrases: covered.includes("warningPhrases") ? proposal.warningPhrases : had.warningPhrases,
-      allowedLinks: covered.includes("allowedLinks") ? proposal.allowedLinks : had.allowedLinks,
-      disclaimerWording: covered.includes("disclaimerWording") ? proposal.disclaimerWording : had.disclaimerWording,
-      checks: covered.includes("checks") ? proposal.checks : had.checks,
+      bannedPhrases: covered.includes("bannedPhrases") ? proposal.bannedPhrases : kept("bannedPhrases"),
+      warningPhrases: covered.includes("warningPhrases") ? proposal.warningPhrases : kept("warningPhrases"),
+      allowedLinks: covered.includes("allowedLinks") ? proposal.allowedLinks : kept("allowedLinks"),
+      disclaimerWording: covered.includes("disclaimerWording") ? proposal.disclaimerWording : kept("disclaimerWording"),
+      checks: covered.includes("checks") ? proposal.checks : kept("checks"),
       limits: covered.includes("limits") ? proposal.limits : had.limits,
     }),
     sources: [
-      ...current.sources.filter((s) => s.scope !== scope || !covered.includes(s.section)),
+      ...current.sources.filter((s) => s.scope !== scope || (!covered.includes(s.section) && !cleared.includes(s.section))),
       ...covered.map((section) => ({ section, scope, ...source })),
     ],
   };
@@ -174,13 +178,24 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
   const slotProblems = proposal.templateSlots ? templateSlotProblems(proposal.templateSlots, slotKitsFor(scope, await products())) : [];
   if (slotProblems.length) return { ok: false, error: slotProblems.join(" ") };
   const covered = covers(proposal);
+  const cleared = clears(proposal);
   const importedAt = new Date().toISOString();
-  const summary = `"${title}": ${covered.map((s) => SECTION_LABELS[s].toLowerCase()).join(", ")} for ${scopeLabel(scope, await products())}.`;
-  const written = writeRules(user.id, summary, (current) => withProposal(current, scope, proposal, { title, origin, importedAt, importedBy: user.name }));
+  const summary = `"${title}": ${[...covered.map((s) => SECTION_LABELS[s].toLowerCase()), ...cleared.map((s) => `${SECTION_LABELS[s].toLowerCase()} removed`)].join(", ")} for ${scopeLabel(scope, await products())}.`;
+  const [settingsLimits, known] = await Promise.all([getConfig().then((c) => c.limits), products()]);
+  const written = writeRules(user.id, summary, (current) => {
+    const next = withProposal(current, scope, proposal, { title, origin, importedAt, importedBy: user.name });
+    // Each page keeps its own limits in order; together with the other pages' and Settings' they must stay so. One already out of order before this save is not this page's to answer for.
+    if (covered.includes("limits")) {
+      const before = limitConflicts(current, settingsLimits, known);
+      const conflicts = limitConflicts(next, settingsLimits, known).filter((c) => !before.includes(c));
+      if (conflicts.length) throw new RulesRefused(conflicts.join(" "));
+    }
+    return next;
+  });
   if ("error" in written) return { ok: false, error: written.error };
   const { version } = written;
   if (origin.kind === "confluence") await recordPageCheck(origin.pageId, { title, version: origin.version });
-  await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", sections: covered, scope, title, version } });
+  await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", sections: covered, ...(cleared.length ? { cleared } : {}), scope, title, version } });
   revalidatePath("/admin");
   return { ok: true, version };
 }
@@ -339,13 +354,14 @@ export async function previewRulesChange(input: unknown): Promise<RulesPreview> 
 }
 
 /**
- * Every rule gone, to build them again from the pages. Kept as a version, so
- * Restore brings them back; the pages count as unread, so the next check reads
- * each one again.
+ * Every rule the pages gave gone, to build them again from the pages. Kept as
+ * a version, so Restore brings them back; the pages count as unread, so the
+ * next check reads each one again. The rule states stay: an admin set them in
+ * the app, and no page import could bring them back.
  */
 export async function removeAllTeamRules(): Promise<RulesSaved> {
   const user = await requireRole("admin");
-  const written = writeRules(user.id, "Removed all rules.", () => NO_RULES);
+  const written = writeRules(user.id, "Removed all rules.", (current) => ({ ...NO_RULES, ruleStates: current.ruleStates }));
   if ("error" in written) return { ok: false, error: written.error };
   await db.delete(settings).where(eq(settings.key, PAGE_CHECKS));
   await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", removedAll: true, version: written.version } });
@@ -414,7 +430,10 @@ export async function checkAllRulePages(): Promise<{ ok: true; pages: PageCheck[
     const scope = scopeFromTitle(page.title, known);
     const inUse = scope ? setOf(current, scope) : null;
     // A page with something to fix is never settled, or its problems would not be shown again.
-    const same = inUse && proposal.problems.length === 0 && covers(proposal.proposal).every((s) => sameAsInUse(inUse, proposal.proposal, s));
+    const same =
+      inUse &&
+      proposal.problems.length === 0 &&
+      [...covers(proposal.proposal), ...clears(proposal.proposal)].every((s) => sameAsInUse(inUse, proposal.proposal, s));
     if (same) {
       await recordPageCheck(page.id, page);
       pages.push({ ...page, status: "same" });

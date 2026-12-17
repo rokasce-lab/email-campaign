@@ -39,6 +39,8 @@ import { pageLines } from "./outline";
  * A table is known by its first row: a column named for a list, a Check
  * column, or Limit and Value. Anything the page gets wrong is a problem that
  * quotes the page's own words, so whoever edits the page can fix it there.
+ * A list or checks table left with only its first row reads as an empty list:
+ * the page clears that section, where a page without the table leaves it be.
  */
 const LIST_SECTIONS = ["bannedPhrases", "warningPhrases", "allowedLinks", "disclaimerWording"] as const;
 type ListSection = (typeof LIST_SECTIONS)[number];
@@ -200,6 +202,9 @@ export function readCheckTables(html: string): TableReading {
   const checks: TeamCheck[] = [];
   const limits: PageLimits = {};
   const limitLabels: Partial<Record<PageLimitKey, string>> = {};
+  // Which sections have a table on the page, and how many entries or rows the page wrote in them, kept or not.
+  const tabled = new Set<ListSection | "checks">();
+  const written: Record<ListSection | "checks", number> = { bannedPhrases: 0, warningPhrases: 0, allowedLinks: 0, disclaimerWording: 0, checks: 0 };
 
   $("table").each((index, table) => {
     const rows = $(table)
@@ -224,9 +229,11 @@ export function readCheckTables(html: string): TableReading {
         );
         return;
       }
+      tabled.add("checks");
       for (const row of body) {
         const cell = (c: keyof typeof CHECK_COLUMNS) => (at[c] < 0 ? NONE : (row[at[c]] ?? NONE));
         if (row.every((c) => !c.text)) continue;
+        written.checks++;
         const found = checkRow(cell, (text) => problem("checks", `In the checks table ${under}, ${text}`));
         if (!found) continue;
         if (checks.some((c) => c.id === found.id)) {
@@ -278,7 +285,9 @@ export function readCheckTables(html: string): TableReading {
       const i = names.findIndex((n) => LIST_COLUMNS[section].some((c) => key(c) === n));
       if (i < 0) continue;
       const column = head[i].text;
+      tabled.add(section);
       for (const entry of body.flatMap((row) => row[i]?.lines ?? [])) {
+        written[section]++;
         if (entry.length > LIST_ENTRY_MAX) {
           problem(section, `In the "${column}" column ${under}, "${entry.slice(0, 60)}…" is ${entry.length} characters; keep each under ${LIST_ENTRY_MAX}.`);
           continue;
@@ -299,13 +308,16 @@ export function readCheckTables(html: string): TableReading {
       problem(section, `The page lists ${lists[section].length} entries under "${LIST_COLUMNS[section][0]}"; the app reads up to ${LIST_MAX}.`);
   if (checks.length > CHECKS_MAX) problem("checks", `The page has ${checks.length} checks; the app reads up to ${CHECKS_MAX}. Keep the ones that matter most.`);
 
+  // Empty only when the page wrote nothing there: entries it got wrong are problems to fix, not a clearing.
+  const read = <T>(section: ListSection | "checks", entries: T[]): T[] | null =>
+    entries.length ? entries : tabled.has(section) && written[section] === 0 ? [] : null;
   return {
     found: {
-      bannedPhrases: lists.bannedPhrases.length ? lists.bannedPhrases : null,
-      warningPhrases: lists.warningPhrases.length ? lists.warningPhrases : null,
-      allowedLinks: lists.allowedLinks.length ? lists.allowedLinks : null,
-      disclaimerWording: lists.disclaimerWording.length ? lists.disclaimerWording : null,
-      checks: checks.length ? checks : null,
+      bannedPhrases: read("bannedPhrases", lists.bannedPhrases),
+      warningPhrases: read("warningPhrases", lists.warningPhrases),
+      allowedLinks: read("allowedLinks", lists.allowedLinks),
+      disclaimerWording: read("disclaimerWording", lists.disclaimerWording),
+      checks: read("checks", checks),
       limits: Object.keys(limits).length ? limits : null,
     },
     problems,

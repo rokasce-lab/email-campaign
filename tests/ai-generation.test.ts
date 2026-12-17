@@ -274,6 +274,7 @@ describe("AI copy generation", () => {
     expect(rows[0].inputTokens).toBe(1500);
     expect(rows[0].error).toBeNull();
     expect(rows[0].requestKey).toBeTruthy();
+    expect(rows[0].teamRulesVersion, "no team rules were ever saved").toBeNull();
 
     // The archive is on disk, in its own root — not mixed in with assets.
     const archived = path.join(dir, "ai", campaignId, rows[0].id, "response.json");
@@ -530,6 +531,31 @@ describe("AI copy generation", () => {
       { charter: "This product's voice.", examples: [subject] },
       { charter: "Simplicity is the core principle.", examples: [] },
     ]);
+  });
+
+  it("records the team rules version each generation was written under", async () => {
+    const pkg = await packageWith();
+    const [item] = await m.copy.itemsForCampaign(campaignId);
+    const current = item.version!.payload;
+    if (current.channel !== "email") throw new Error("unexpected channel");
+    emailIn(pkg).header = current.header.text;
+    m.aiSeam.__setProviderForTests(fakeProvider(() => okResult(pkg)) as never);
+    const { setConfig } = await import("@/server/config");
+    const { NO_RULES } = await import("@/lib/rules/team-rules");
+    const latest = async () => (await generations()).at(-1)?.teamRulesVersion;
+
+    await actAs("retention");
+    // Rules set straight into Settings are rules from before their history was kept: version 1 once it is.
+    await setConfig("teamRules", { all: { voice: "General voice." }, products: {}, sources: [] }, ids.retention);
+    expect((await generate()).ok).toBe(true);
+    expect(await latest()).toBe(1);
+    await m.db.insert(m.schema.teamRulesVersions).values({ versionNo: 12, rules: {} as never, summary: "A later save.", createdBy: null });
+    expect((await generate()).ok).toBe(true);
+    expect(await latest()).toBe(12);
+    await m.db.delete(m.schema.teamRulesVersions);
+    await setConfig("teamRules", NO_RULES, ids.retention);
+    expect((await generate()).ok).toBe(true);
+    expect(await latest()).toBeNull();
   });
 
   it("records progress on the job and hands the copywriter's instruction to the model", async () => {

@@ -1,14 +1,15 @@
 /**
  * The team's own checks and lists, as the guardrail runner applies them for
  * one campaign's product. A list or a limit a page gives takes the place of
- * the one in Settings; with no page giving one, Settings applies unchanged.
+ * the one in Settings; with no page giving one, Settings applies unchanged. A
+ * page's lower limit above an upper one from elsewhere comes down to it.
  * A team check's finding is advice until an admin sets the check to block,
  * and carries the check's good example so the person fixing the copy sees
  * what the team wants, not only what it does not.
  */
 import { withLinkLabels } from "@/lib/copy-links";
 import { ruleStatesFor, rulesFor } from "@/lib/rules/team-rules";
-import { CHANNEL_OF, CHECK_FIELD_LABELS, runCheck, type CheckField, type TeamCheck } from "@/lib/rules/team-checks";
+import { CHANNEL_OF, CHECK_FIELD_LABELS, orderedLimits, runCheck, type CheckField, type TeamCheck } from "@/lib/rules/team-checks";
 import type { RuleStates } from "@/lib/rules/rule-states";
 import { walkFields, type CopyPayload, type LintFinding } from "@/lib/schemas/copy";
 import type { AppConfig } from "@/server/config";
@@ -31,7 +32,7 @@ export function guardrailsFor(
 ): ProductGuardrails {
   const rules = rulesFor(config.teamRules, productId);
   return {
-    limits: { ...config.limits, ...rules.limits },
+    limits: orderedLimits({ ...config.limits, ...rules.limits }, rules.limits ?? {}),
     lexicons: { banned: rules.bannedPhrases ?? config.lexicons.banned, warn: rules.warningPhrases ?? config.lexicons.warn },
     allowedLinks: rules.allowedLinks ?? [],
     disclaimerWording: rules.disclaimerWording,
@@ -51,9 +52,19 @@ export function sendOf(touchpoint: { key: string; name?: string }): "main" | "re
 type Text = { path: string | undefined; text: string };
 const at = (path: string, f: { text: string } | undefined): Text[] => (f ? [{ path, text: f.text }] : []);
 
-/** The texts a check on `field` reads in one message, each with the path its finding points at. */
+/**
+ * The texts a check on `field` reads in one message, each with the path its
+ * finding points at. "Any text" is every line the message is sent with that
+ * someone can change: the chosen subject and none of the subject options left
+ * aside, and none of the library's lines, such as the house signature.
+ */
 function textsOf(payload: CopyPayload, field: CheckField): Text[] {
-  if (field === "any") return walkFields(payload).map(({ path, field: f }) => ({ path, text: f.text }));
+  if (field === "any") {
+    const sent = payload.channel === "email" ? `subjectOptions.${payload.subjectOptions[payload.subjectChosen] ? payload.subjectChosen : 0}` : undefined;
+    return walkFields(payload)
+      .filter(({ path, field: f }) => f.source !== "library" && (!path.startsWith("subjectOptions.") || path === sent))
+      .map(({ path, field: f }) => ({ path, text: f.text }));
+  }
   switch (payload.channel) {
     case "email": {
       const body = [

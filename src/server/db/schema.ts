@@ -332,12 +332,14 @@ export const approvals = sqliteTable(
 /**
  * A person setting a guardrail aside on one campaign, with their reason. An
  * `override` lets one blocking finding through: it names the rule, the copy
- * item and the field, and the hash of the field's text it was given for, so an
- * edit to that field brings the finding back. A `dismiss` is the same for one
- * warning, and its reason may be empty: it records that someone read the
- * warning and let it stand. A `skip` says the rule does not apply to this
- * campaign at all. Rows are never deleted; a withdrawn one is stamped, and the
- * event log has both.
+ * item and the field, the hash of the field's text it was given for, so an
+ * edit to that field brings the finding back, and the finding itself, so a
+ * different finding of the same rule on that field still blocks. A `dismiss`
+ * is the same for one warning, and its reason may be empty: it records that
+ * someone read the warning and let it stand. A `skip` says the rule does not
+ * apply to this campaign at all. Rows are never deleted; a withdrawn one is
+ * stamped, and the event log has both. One given at Copywriter review is
+ * withdrawn when the campaign goes back before it.
  */
 export const ruleExceptions = sqliteTable(
   "rule_exceptions",
@@ -352,6 +354,14 @@ export const ruleExceptions = sqliteTable(
     contentItemId: text("content_item_id").references(() => contentItems.id, { onDelete: "cascade" }),
     fieldPath: text("field_path"),
     fieldHash: text("field_hash"),
+    /**
+     * Overrides and dismissals: the finding's offending words, or its detail
+     * when it names none. Null on rows from before it was kept, which cover
+     * every finding of their rule on the field, as they always did.
+     */
+    findingKey: text("finding_key"),
+    /** The step the campaign was at when this was given; null on rows from before it was kept. */
+    step: text("step").$type<CampaignStatus>(),
     reason: text("reason").notNull(),
     createdBy: text("created_by")
       .notNull()
@@ -666,6 +676,12 @@ export const aiGenerations = sqliteTable("ai_generations", {
   }).notNull(),
   model: text("model").notNull(),
   promptVersion: text("prompt_version").notNull(),
+  /**
+   * The team rules version (Admin → Team rules) in use when this was written,
+   * whose voice, guidance, examples and limits the prompt carried; null when
+   * no team rules were ever saved, and on rows from before it was kept.
+   */
+  teamRulesVersion: integer("team_rules_version"),
   requestKey: text("request_key"),
   responseKey: text("response_key"),
   inputTokens: integer("input_tokens"),

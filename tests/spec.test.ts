@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { campaignSpec, blankSpec } from "@/lib/spec/schema";
+import { campaignSpec, blankSpec, NO_BADGE } from "@/lib/spec/schema";
+import { emailBadgeOf } from "@/lib/spec/badge";
 import { fullSpec } from "./spec-fixtures";
 import { checkCampaignName, detailsGaps, sendsFor } from "@/lib/spec/rules";
 import { namingRules } from "@/lib/rules/team-rules";
@@ -23,13 +24,15 @@ describe("campaign spec shape", () => {
     expect(saved.details.deal.liquidPriceTotal).toBe("");
   });
 
-  it("reads a stored \"None\" on an optional pick as no pick", () => {
+  it("reads a stored \"None\" badge as No badge, and on the other optional picks as no pick", () => {
     const stored = JSON.parse(JSON.stringify(fullSpec()));
     stored.details.emailTemplate.badge = { choice: "none", other: "" };
     stored.details.disclaimer = { choice: "none", other: "" };
     stored.details.offerDuration = { choice: "none", other: "" };
     const spec = campaignSpec.parse(stored);
-    expect(spec.details.emailTemplate.badge).toEqual({ choice: "", other: "" });
+    // The badge's "None" is the explicit No badge, so the product's default badge is not used in its place.
+    expect(spec.details.emailTemplate.badge).toEqual({ choice: "none", other: "" });
+    expect(emailBadgeOf(spec)).toBe(NO_BADGE);
     expect(spec.details.disclaimer).toEqual({ choice: "", other: "" });
     expect(spec.details.offerDuration).toEqual({ choice: "", other: "" });
     expect(detailsGaps(spec, null, "nordvpn")).toEqual([]);

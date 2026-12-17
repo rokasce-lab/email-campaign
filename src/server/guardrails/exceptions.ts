@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/server/db";
 import { ruleExceptions, users } from "@/server/db/schema";
-import type { CopyPayload, LintFinding } from "@/lib/schemas/copy";
+import { findingKey, type CopyPayload, type LintFinding } from "@/lib/schemas/copy";
 
 /**
  * Overrides and skips: how a campaign gets past a guardrail without the rule
@@ -22,6 +22,8 @@ export type ActiveException = {
   contentItemId: string | null;
   fieldPath: string | null;
   fieldHash: string | null;
+  /** The finding it was given for (`findingKey`); null on one from before that was kept, which covers every finding of its rule on the field. */
+  findingKey: string | null;
   reason: string;
   byName: string;
   createdAt: Date;
@@ -49,11 +51,13 @@ export const fieldHash = (payload: CopyPayload, path: string | null | undefined)
 /**
  * The findings on one item's copy with its campaign's exceptions applied. A
  * skipped rule's findings are dropped. A blocking finding with an override for
- * this item, rule and field becomes a warning naming who overrode it and why,
- * as long as the field's text is still the text it was given for; once that
- * text changes the override applies to nothing and the finding blocks again.
- * A warning with a dismissal for this item, rule and field is marked with it,
- * on the same terms: it is shown as seen until the field's text changes.
+ * this item, rule, field and finding becomes a warning naming who overrode it
+ * and why, as long as the field's text is still the text it was given for;
+ * once that text changes the override applies to nothing and the finding
+ * blocks again. Another finding of the rule on the field, such as a second
+ * price the fact sheet no longer has, is not covered by it. A warning with a
+ * dismissal is marked with it on the same terms: it is shown as seen until the
+ * field's text changes.
  */
 export function applyExceptions(
   findings: LintFinding[],
@@ -78,7 +82,8 @@ export function applyExceptions(
           e.rule === f.rule &&
           e.contentItemId === cell.contentItemId &&
           e.fieldPath === path &&
-          e.fieldHash === hashAt(path),
+          e.fieldHash === hashAt(path) &&
+          (e.findingKey === null || e.findingKey === findingKey(f)),
       );
     const marker = (e: ActiveException) => ({ id: e.id, by: e.byName, reason: e.reason, at: e.createdAt.toISOString() });
     if (f.level !== "fail") {
@@ -101,6 +106,7 @@ export async function activeExceptions(campaignId: string): Promise<ActiveExcept
       contentItemId: ruleExceptions.contentItemId,
       fieldPath: ruleExceptions.fieldPath,
       fieldHash: ruleExceptions.fieldHash,
+      findingKey: ruleExceptions.findingKey,
       reason: ruleExceptions.reason,
       byName: users.name,
       createdAt: ruleExceptions.createdAt,

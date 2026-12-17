@@ -141,6 +141,13 @@
       "when": 1797507269893,
       "tag": "0019_rule_exceptions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797513173141,
+      "tag": "0020_finding_key_step_rules_version",
+      "breakpoints": true
     }
   ]
 }

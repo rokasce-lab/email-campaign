@@ -189,6 +189,26 @@ export const LIMIT_PAIRS: [PageLimitKey, PageLimitKey][] = [
   ["bodyWordsMin", "bodyWordsMax"],
 ];
 
+/** The pairs these limits have out of order, among those a page sets a side of; Settings on its own is not a page's to answer for. */
+export const limitsOutOfOrder = (limits: Partial<Limits>, fromPages: PageLimits): [PageLimitKey, PageLimitKey][] =>
+  LIMIT_PAIRS.filter(
+    ([low, high]) => (low in fromPages || high in fromPages) && limits[low] !== undefined && limits[high] !== undefined && limits[low]! > limits[high]!,
+  );
+
+/**
+ * Limits put together from several places (the General page, a product's
+ * page, Settings) with each pair a page sets a side of kept in order: a lower
+ * limit above its upper one comes down to it. A page checks only its own
+ * pairs, so this keeps one page's target from landing above another's
+ * maximum, where the AI would be asked to write past a limit the guardrails
+ * hold it to.
+ */
+export function orderedLimits<T extends Partial<Limits>>(limits: T, fromPages: PageLimits): T {
+  const out: Partial<Limits> = { ...limits };
+  for (const [low, high] of limitsOutOfOrder(out, fromPages)) out[low] = out[high];
+  return out as T;
+}
+
 /**
  * A page's limits as stored. An entry the app no longer reads, or one outside
  * today's range, is left out: it was never applied past its range.

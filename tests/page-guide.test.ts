@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isReadHeading, RULE_GUIDES } from "@/lib/rules/page-guide";
-import { namingProblems, RULE_SECTIONS, rulesProposal, teamRules, type RulesProposal } from "@/lib/rules/team-rules";
+import { isReadHeading, NOT_READ, RULE_GUIDES } from "@/lib/rules/page-guide";
+import { CLEARABLE_SECTIONS, namingProblems, RULE_SECTIONS, rulesProposal, teamRules, type RulesProposal } from "@/lib/rules/team-rules";
 import { pageGaps, pageSections } from "@/server/rules/outline";
 import { pageReport } from "@/server/rules/page-check";
 import { readGuidance } from "@/server/rules/guidance";
@@ -76,6 +76,12 @@ describe("the guide's examples", () => {
       expect(readGuidance(page)).toEqual({ found: { voice: null, visualGuidance: null, examples: null }, problems: [] });
     },
   );
+
+  it.each(CLEARABLE_SECTIONS)("%s: says how to clear it, and the table's heading row alone does", (section) => {
+    expect(RULE_GUIDES[section].how).toContain("keep the table with only its heading row");
+    const [head] = RULE_GUIDES[section].example.filter((line) => line.includes(" | "));
+    expect(readCheckTables(asPage([head])).found[section]).toEqual([]);
+  });
 });
 
 describe("gaps on a page", () => {
@@ -172,11 +178,33 @@ describe("a page's report", () => {
     expect(rule(report, "visualGuidance")).toMatchObject({ state: "absent", instead: "NordVPN campaigns use the visual rules in Settings, as no page gives one." });
   });
 
+  it("tells a cleared list that still has saved entries, waiting, from one nothing is saved for, in use", () => {
+    const links = teamRules.parse({ products: { vpn: { allowedLinks: ["https://nordvpn.com"] } } });
+    const page = { title: "Knowledge base (VPN)", html: "", origin };
+    expect(rule(pageReport(page, read({ allowedLinks: [] }), links, [VPN]), "allowedLinks")).toMatchObject({ state: "waiting" });
+    expect(rule(pageReport(page, read({ allowedLinks: [] }), current, [VPN]), "allowedLinks")).toMatchObject({ state: "inUse" });
+    expect(rule(pageReport(page, read({}), links, [VPN]), "allowedLinks"), "a page without the table leaves the saved ones be").toMatchObject({ state: "absent" });
+  });
+
   it("lists the headings the app does not read, but not the ones it does", () => {
     const html = "<h2>Copy rules</h2><p>Short sentences.</p><h2>Footers</h2><p>V-footer-a_LOC</p><h2>Colors</h2><p>Blue</p><h2>Spacing</h2><p>32px</p><h2>Invoice emails</h2><p>Monthly.</p><h2>Notes / disclaimers</h2><p>Terms apply.</p>";
     expect(pageReport({ title: "General", html, origin }, read(footers), current, []).notRead).toEqual([
+      { id: "copy", headings: ["Copy rules"] },
       { id: "notes", headings: ["Notes / disclaimers"] },
       { id: "layout", headings: ["Spacing"] },
     ]);
+  });
+
+  it("lists copy and design headings other than the read ones as not read, naming the ones that are", () => {
+    const html =
+      "<h2>Voice</h2><p>Calm.</p><h2>Copy guidelines</h2><p>Short sentences.</p><h2>Visual guidance</h2><p>One benefit.</p><h2>Design rules</h2><p>No gradients.</p>";
+    const { notRead } = pageReport({ title: "General", html, origin }, read(footers), current, []);
+    expect(notRead).toEqual([
+      { id: "copy", headings: ["Copy guidelines"] },
+      { id: "visuals", headings: ["Design rules"] },
+    ]);
+    const say = (id: string) => NOT_READ.find((t) => t.id === id)!.instead;
+    expect(say("copy")).toMatch(/“Voice”.*“Tone of voice”/);
+    expect(say("visuals")).toMatch(/“Visual guidance” or “Visual guidelines”/);
   });
 });

@@ -9,7 +9,7 @@ import { Input } from "@aurora-reactkit/components/input";
 import { useEffect, useMemo, useState } from "react";
 import { fieldLabel } from "@/lib/field-labels";
 import { blankPayload } from "@/lib/schemas/blank";
-import { walkFields } from "@/lib/schemas/copy";
+import { findingKey, walkFields } from "@/lib/schemas/copy";
 import type { CopyField, CopyPayload, LintFinding } from "@/lib/schemas/copy";
 import type { Channel, ReasonCode } from "@/lib/schemas/types";
 import type { CampaignSpec } from "@/lib/spec/schema";
@@ -181,6 +181,7 @@ export function ItemEditor({
           versionId: item.versionId ?? "",
           rule: finding.rule,
           fieldPath: finding.fieldPath ?? null,
+          findingKey: findingKey(finding),
           reason: asideReason,
         });
         setLint(result.findings);
