@@ -63,7 +63,7 @@ async function requireAdvance(campaignId: string, user: SessionUser): Promise<Ca
  */
 function refuseAfterSignOff(step: CampaignState): void {
   if (step === "OUTPUT")
-    throw userError("At Output the copy is signed off, so its guardrails stay as they were signed. Reopen the copy to set one aside.");
+    throw userError("The copy is signed off, so nothing more can be set aside at Output. To set a guardrail aside, click “Reopen the copy” first.");
 }
 
 /** Every item's findings after a re-check, keyed by item id. */

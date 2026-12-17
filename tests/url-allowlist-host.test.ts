@@ -63,10 +63,11 @@ describe("a site a page allows", () => {
     expect(flaggedWith("See www.nordvpn.com/pricing")).toEqual([]);
   });
 
-  it("keeps an allowed address to its own host and the pages under it", () => {
+  it("keeps an allowed address to its own page and the pages under it, with www. or without", () => {
     expect(flaggedWith("See https://support.nordvpn.com/billing/refunds")).toEqual([]);
-    expect(flaggedWith("See https://www.support.nordvpn.com/billing")).toEqual(["https://www.support.nordvpn.com/billing"]);
+    expect(flaggedWith("See https://www.support.nordvpn.com/billing")).toEqual([]);
     expect(flaggedWith("See https://support.nordvpn.com/other")).toEqual(["https://support.nordvpn.com/other"]);
+    expect(flaggedWith("See https://nordvpn.support.com/billing")).toEqual(["https://nordvpn.support.com/billing"]);
   });
 
   it("allows no other site, nor its look-alikes, nor a link with credentials", () => {
@@ -75,7 +76,29 @@ describe("a site a page allows", () => {
     expect(flaggedWith("See https://www.nordvpn.com:8443/x")).toEqual(["https://www.nordvpn.com:8443/x"]);
   });
 
-  it("leaves a fact-sheet link to its exact host, as before", () => {
-    expect(flagged("See https://www.nordvpn.com/pricing")).toEqual(["https://www.nordvpn.com/pricing"]);
+});
+
+describe("www. on a fact-sheet link", () => {
+  it("is the same site, so copy may write it either way", () => {
+    expect(flagged("See https://www.nordvpn.com/pricing")).toEqual([]);
+    expect(flagged("Go to https://www.nordvpn.com/deal/winter?utm_source=email")).toEqual([]);
+    const www = briefFacts.parse({ urls: [{ key: "deal", label: "Deal", url: "https://www.nordvpn.com/deal/winter" }] });
+    const flaggedWww = (text: string) => checkUrls(text, www, "body").filter((f) => f.rule === "url_allowlist").map((f) => f.span);
+    expect(flaggedWww("Go to https://nordvpn.com/deal/winter")).toEqual([]);
+  });
+
+  it("still holds the link to the page the fact sheet names, to https, and to no other site", () => {
+    const deepOnly = briefFacts.parse({ urls: [{ key: "deal", label: "Deal", url: "https://nordvpn.com/deal/winter" }] });
+    const flaggedDeep = (text: string) => checkUrls(text, deepOnly, "body").filter((f) => f.rule === "url_allowlist").map((f) => f.span);
+    expect(flaggedDeep("See https://www.nordvpn.com/pricing")).toEqual(["https://www.nordvpn.com/pricing"]);
+    expect(flaggedDeep("See http://www.nordvpn.com/deal/winter")).toEqual(["http://www.nordvpn.com/deal/winter"]);
+    expect(flaggedDeep("See https://www.nordvpn.com.evil.io/deal/winter")).toEqual(["https://www.nordvpn.com.evil.io/deal/winter"]);
+    expect(flaggedDeep("See https://www2.nordvpn.com/deal/winter")).toEqual(["https://www2.nordvpn.com/deal/winter"]);
+  });
+
+  it("does not let an internal host through, whatever the fact sheet says", () => {
+    const internal = briefFacts.parse({ urls: [{ key: "doc", label: "Doc", url: "https://docs.google.com/document/d/1" }] });
+    const found = checkUrls("See https://www.docs.google.com/document/d/1", internal, "body").map((f) => f.rule);
+    expect(found).toEqual(["url_forbidden_host"]);
   });
 });

@@ -105,7 +105,7 @@ export function AdminPanels({
             label: "Rules",
             content: (
               <>
-                <TeamRulesSetting rules={config.teamRules} versions={config.teamRulesVersions} products={products} confluenceConnected={config.confluenceConnected} />
+                <TeamRulesSetting rules={config.teamRules} versions={config.teamRulesVersions} products={products} confluenceConnected={config.confluenceConnected} settingsLimits={config.limits} />
                 <TextSetting
                   label="Visual rules"
                   note="What the image AI is told before it plans a visual, from the team's email visuals guide. Saved empty, the guide's rules are used. A product whose knowledge-base page gives visual guidance uses that instead."

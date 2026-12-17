@@ -77,8 +77,8 @@ describe("the guide's examples", () => {
     },
   );
 
-  it.each(CLEARABLE_SECTIONS)("%s: says how to clear it, and the table's first row alone does", (section) => {
-    expect(RULE_GUIDES[section].how).toContain("keep the table with only its first row");
+  it.each(CLEARABLE_SECTIONS)("%s: says how to clear it, and the table's heading row alone does", (section) => {
+    expect(RULE_GUIDES[section].how).toContain("keep the table with only its heading row");
     const [head] = RULE_GUIDES[section].example.filter((line) => line.includes(" | "));
     expect(readCheckTables(asPage([head])).found[section]).toEqual([]);
   });

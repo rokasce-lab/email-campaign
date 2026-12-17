@@ -28,7 +28,8 @@ export function RuleExceptions({
       <h2 className="bodyMdBold">Guardrails set aside</h2>
       <p className="mb-3 mt-1 bodyXs text-tertiary">
         An override lets one blocking finding through until its field is edited; a dismissal marks one warning as read, on
-        the same terms. A rule that does not apply is silenced on this campaign only.
+        the same terms. A rule that does not apply is silenced on this campaign only. What is set aside at Copywriter review
+        applies again if the campaign goes back to Preview, and nothing new can be set aside once the copy is signed off.
       </p>
       <ul className="space-y-2 bodyXs">
         {exceptions.map((e) => (
@@ -50,7 +51,8 @@ export function RuleExceptions({
               </p>
               {e.lapsed && (
                 <p className="mt-0.5 text-warning">
-                  The field has changed since, so this {e.kind === "dismiss" ? "dismissal" : "override"} no longer applies.
+                  The field or the campaign details have changed since, so this {e.kind === "dismiss" ? "dismissal" : "override"} no
+                  longer applies. If the finding still shows, set it aside again with a reason.
                 </p>
               )}
             </div>

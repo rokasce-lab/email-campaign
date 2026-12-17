@@ -347,7 +347,7 @@ describe("exceptions and the campaign's step", () => {
     expect((await m.exceptions.ruleExceptionsFor(campaignId)).map((e) => e.kind)).toEqual(["override"]);
     const [lapsed] = await eventsOf(campaignId, "rule.exceptions_lapsed");
     expect(describeEvent(lapsed.type, lapsed.payload, "Rita")).toBe(
-      "The campaign went back to Preview, so 1 override, dismissal or skip given at Copywriter review lapsed",
+      "The campaign went back to Preview, so 1 guardrail set aside at Copywriter review applies again",
     );
 
     // Back at Preview, a price on no fact sheet holds the campaign again.
@@ -370,9 +370,9 @@ describe("exceptions and the campaign's step", () => {
     await actAs("retention");
     const versionId = (await itemOf(campaignId)).currentVersionId!;
     const ask = { contentItemId: item.id, versionId, rule: "spam_lexicon", fieldPath: "header", reason: "Fine." };
-    await expect(m.exceptions.skipRule({ campaignId, rule: "numeric_grounding", reason: "Fine." })).rejects.toThrow(/At Output the copy is signed off/);
-    await expect(m.exceptions.overrideFinding(ask)).rejects.toThrow(/At Output the copy is signed off/);
-    await expect(m.exceptions.dismissFinding(ask)).rejects.toThrow(/At Output the copy is signed off/);
+    await expect(m.exceptions.skipRule({ campaignId, rule: "numeric_grounding", reason: "Fine." })).rejects.toThrow("The copy is signed off, so nothing more can be set aside at Output. To set a guardrail aside, click “Reopen the copy” first.");
+    await expect(m.exceptions.overrideFinding(ask)).rejects.toThrow("The copy is signed off, so nothing more can be set aside at Output. To set a guardrail aside, click “Reopen the copy” first.");
+    await expect(m.exceptions.dismissFinding(ask)).rejects.toThrow("The copy is signed off, so nothing more can be set aside at Output. To set a guardrail aside, click “Reopen the copy” first.");
     expect(await m.exceptions.ruleExceptionsFor(campaignId)).toEqual([]);
   });
 });

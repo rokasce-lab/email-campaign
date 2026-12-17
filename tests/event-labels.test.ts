@@ -17,6 +17,13 @@ describe("describeEvent", () => {
     );
   });
 
+  it("says, in the panel's own words, that what was set aside at Copywriter review applies again", () => {
+    expect(describeEvent("rule.exceptions_lapsed", { exceptionIds: ["a", "b"], count: 2, to: "PREVIEW" }, null)).toBe(
+      `The campaign went back to ${STATE_LABELS.PREVIEW}, so 2 guardrails set aside at Copywriter review apply again`,
+    );
+    expect(describeEvent("rule.exceptions_lapsed", { exceptionIds: ["a"], count: 1, to: "DETAILS" }, null)).not.toMatch(/PREVIEW|DETAILS|rule\./);
+  });
+
   it("says where a campaign was paused and resumed, and reads an old move into PAUSED", () => {
     expect(describeEvent("campaign.paused", { at: "OUTPUT" }, "Anna")).toBe(
       `Anna paused the campaign at ${STATE_LABELS.OUTPUT}`,

@@ -180,14 +180,14 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
   const covered = covers(proposal);
   const cleared = clears(proposal);
   const importedAt = new Date().toISOString();
-  const summary = `"${title}": ${[...covered.map((s) => SECTION_LABELS[s].toLowerCase()), ...cleared.map((s) => `${SECTION_LABELS[s].toLowerCase()} cleared`)].join(", ")} for ${scopeLabel(scope, await products())}.`;
+  const summary = `"${title}": ${[...covered.map((s) => SECTION_LABELS[s].toLowerCase()), ...cleared.map((s) => `${SECTION_LABELS[s].toLowerCase()} removed`)].join(", ")} for ${scopeLabel(scope, await products())}.`;
   const [settingsLimits, known] = await Promise.all([getConfig().then((c) => c.limits), products()]);
   const written = writeRules(user.id, summary, (current) => {
     const next = withProposal(current, scope, proposal, { title, origin, importedAt, importedBy: user.name });
     // Each page keeps its own limits in order; together with the other pages' and Settings' they must stay so. One already out of order before this save is not this page's to answer for.
     if (covered.includes("limits")) {
-      const before = limitConflicts(current, settingsLimits, known, scope);
-      const conflicts = limitConflicts(next, settingsLimits, known, scope).filter((c) => !before.includes(c));
+      const before = limitConflicts(current, settingsLimits, known);
+      const conflicts = limitConflicts(next, settingsLimits, known).filter((c) => !before.includes(c));
       if (conflicts.length) throw new RulesRefused(conflicts.join(" "));
     }
     return next;

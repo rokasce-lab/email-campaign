@@ -129,7 +129,7 @@ export function describeEvent(type: string, payload: unknown, actor: string | nu
     case "rule.exception_withdrawn":
       return `${who} withdrew the ${p.kind === "skip" ? "skip" : p.kind === "dismiss" ? "dismissal" : "override"} of “${ruleLabel(str(p.rule))}”`;
     case "rule.exceptions_lapsed":
-      return `The campaign went back to ${state(p.to)}, so ${n(p.count, "override, dismissal or skip", "overrides, dismissals and skips")} given at Copywriter review lapsed`;
+      return `The campaign went back to ${state(p.to)}, so ${n(p.count, "guardrail")} set aside at Copywriter review ${num(p.count) === 1 ? "applies" : "apply"} again`;
     case "settings.updated":
       return `${who} changed the ${str(p.key)} setting`;
     case "example.promoted":

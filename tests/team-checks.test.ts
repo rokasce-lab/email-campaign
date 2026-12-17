@@ -15,7 +15,7 @@ import {
   type TeamCheck,
 } from "@/lib/rules/team-checks";
 import { ruleLabel } from "@/lib/rules/rule-states";
-import { limitConflicts, NO_RULES, parseTeamRules, rulesFor, ruleStatesFor, sectionCleared, teamRules } from "@/lib/rules/team-rules";
+import { limitConflicts, limitNotices, NO_RULES, parseTeamRules, rulesFor, ruleStatesFor, sectionCleared, teamRules } from "@/lib/rules/team-rules";
 import { copyPayload, type CopyPayload, type EmailCopy } from "@/lib/schemas/copy";
 import { heypoloEmail, heypoloFacts } from "./fixtures";
 
@@ -297,14 +297,22 @@ describe("lists, checks and limits kept with the team rules", () => {
     expect(rulesFor(rules, "vpn").limits).toEqual({ subjectTarget: 40, subjectMax: 40 });
     expect(rulesFor(rules, "pass").limits).toEqual({ subjectTarget: 70 });
     expect(limitConflicts(rules, DEFAULT_LIMITS, products)).toEqual([
-      'NordVPN campaigns would get "Subject, target characters" 70, above "Subject, maximum characters" 40, from the General page, their product\'s page and Settings together. Change one so the first is not above the second.',
+      "For NordVPN campaigns, the General page sets “Subject, target characters” to 70, and NordVPN's page sets “Subject, maximum characters” to 40. “Subject, target characters” can't be more than “Subject, maximum characters”, so nothing was saved. Change one of the two numbers, then save again.",
     ]);
-    expect(limitConflicts(rules, DEFAULT_LIMITS, products, "all")).toHaveLength(1);
+    // Pages are named by their titles once saved, and the admin is told which number campaigns get instead.
+    const source = (scope: string, title: string) => ({ section: "limits" as const, scope, title, origin: { kind: "confluence" as const, pageId: scope, version: 1 }, importedAt: "2026-12-17", importedBy: "An admin" });
+    const titled = { ...rules, sources: [source("all", "Knowledge base (General)"), source("vpn", "Knowledge base (VPN)")] };
+    expect(limitNotices(titled, DEFAULT_LIMITS, products, "vpn")).toEqual([
+      "NordVPN campaigns use 40 for “Subject, target characters”, not the 70 the page \"Knowledge base (General)\" sets: the page \"Knowledge base (VPN)\" sets “Subject, maximum characters” to 40, and “Subject, target characters” can't be more than that. Change one of the two numbers so they agree.",
+    ]);
+    expect(limitNotices(titled, DEFAULT_LIMITS, products, "all"), "the General page's limits are in order with Settings").toEqual([]);
     // A page's maximum below the target in Settings is as far out of order.
     const low = teamRules.parse({ all: { limits: { subjectMax: 40 } } });
     expect(limitConflicts(low, DEFAULT_LIMITS, products)).toEqual([
-      'Campaigns would get "Subject, target characters" 50, above "Subject, maximum characters" 40, from the General page and Settings together. Change one so the first is not above the second.',
+      "For every product's campaigns, Guardrail limits in Settings sets “Subject, target characters” to 50, and the General page sets “Subject, maximum characters” to 40. “Subject, target characters” can't be more than “Subject, maximum characters”, so nothing was saved. Change one of the two numbers, then save again.",
     ]);
+    expect(limitNotices(low, DEFAULT_LIMITS, products, "all")).toHaveLength(1);
+    expect(limitNotices(low, DEFAULT_LIMITS, products, "vpn"), "said once, under the General page").toEqual([]);
     expect(limitConflicts(NO_RULES, { ...DEFAULT_LIMITS, subjectTarget: 90 }, products), "Settings on its own is not a page's to answer for").toEqual([]);
   });
 });

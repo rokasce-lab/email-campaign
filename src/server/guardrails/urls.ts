@@ -49,29 +49,23 @@ const parse = (url: string): URL | null => {
 
 const trimPath = (path: string) => path.replace(/\/+$/, "");
 
-/** The same scheme and host as a fact-sheet link, and its page or one under it. Query and fragment are free: tracking is added there. */
+/**
+ * The same scheme and site as an allowed link, and its page or one under it.
+ * A site is the same with www. or without, as people write it either way and
+ * the bare-domain check above already reads it so; the page, when the link
+ * names one, still has to match. Query and fragment are free: tracking is
+ * added there.
+ */
 function allowedBy(url: string, allowed: string[]): boolean {
   const u = parse(url);
   if (!u || u.username || u.password) return false;
   return allowed.some((a) => {
     const ok = parse(a);
-    if (!ok || ok.protocol !== u.protocol || ok.host !== u.host) return false;
+    if (!ok || ok.protocol !== u.protocol || ok.port !== u.port || siteOf(a) !== siteOf(url)) return false;
     const base = trimPath(ok.pathname);
     const path = trimPath(u.pathname);
     return path === base || path.startsWith(`${base}/`);
   });
-}
-
-/**
- * A page's whole site ("nordvpn.com", kept as https://nordvpn.com) allows its
- * www. form too, as the bare-domain check above does; an address with a path
- * keeps to its own host. Fact-sheet links keep to theirs as well.
- */
-function wholeSiteAllows(site: string, url: string): boolean {
-  const ok = parse(site);
-  const u = parse(url);
-  if (!ok || !u || u.username || u.password) return false;
-  return trimPath(ok.pathname) === "" && ok.protocol === u.protocol && ok.port === u.port && siteOf(site) === siteOf(url);
 }
 
 function host(url: string): string {
@@ -125,7 +119,7 @@ export function checkUrls(
       continue;
     }
 
-    if (!allowedBy(url, allowed) && !alsoAllowed.some((site) => wholeSiteAllows(site, url)))
+    if (!allowedBy(url, allowed))
       findings.push({
         rule: "url_allowlist",
         level: "fail",

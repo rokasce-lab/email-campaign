@@ -47,7 +47,7 @@ const CONTENT_BLOCK_NAME = /^[A-Za-z0-9_-]+$/;
 const BADGE_SLOT: TemplateSlot = {
   id: "badge",
   label: "Badge",
-  what: "The badge above the email's content when the campaign leaves the badge unpicked in Campaign details; a campaign that picks No badge goes without one. None leaves it out, so a product's page can turn off a badge the General page sets.",
+  what: "The badge above the email's content for campaigns that leave Badge empty in Campaign details. A campaign that picks “No badge” goes without one. None here leaves it out, so a product's page can turn off a badge the General page sets.",
   values: [{ value: "none", label: "None" }, ...BADGES.map((b) => ({ value: b, label: OPTION_LABELS[b] }))],
 };
 

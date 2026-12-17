@@ -349,7 +349,7 @@ describe("what a page clears, limits across pages, and removing every rule", () 
     expect(await m.rules.saveTeamRules(vpnPage({ allowedLinks: ["https://nordvpn.com"], bannedPhrases: ["unhackable"] }))).toMatchObject({ ok: true });
     expect(rulesFor(await m.rules.readTeamRules(), product.vpn)).toMatchObject({ allowedLinks: ["https://nordvpn.com"], bannedPhrases: ["unhackable"] });
 
-    // The Allowed links table is left with only its first row; the page has no Banned phrases table any more.
+    // The Allowed links table is left with only its heading row; the page has no Banned phrases table any more.
     const cleared = await m.rules.saveTeamRules(vpnPage({ allowedLinks: [] }));
     expect(cleared).toMatchObject({ ok: true, version: expect.any(Number) });
     const rules = await m.rules.readTeamRules();
@@ -358,7 +358,7 @@ describe("what a page clears, limits across pages, and removing every rule", () 
     const sections = rules.sources.filter((s) => s.scope === product.vpn).map((s) => s.section);
     expect(sections).toContain("bannedPhrases");
     expect(sections).not.toContain("allowedLinks");
-    expect((await m.rules.listTeamRulesVersions())[0].summary).toBe('"Knowledge base (VPN)": allowed links cleared for NordVPN.');
+    expect((await m.rules.listTeamRulesVersions())[0].summary).toBe('"Knowledge base (VPN)": allowed links removed for NordVPN.');
     expect(await m.rules.saveTeamRules(vpnPage({ allowedLinks: [] })), "clearing it again changes nothing").toEqual({ ok: true, version: null });
   });
 
@@ -368,7 +368,8 @@ describe("what a page clears, limits across pages, and removing every rule", () 
     expect(await m.rules.saveTeamRules({ ...general, proposal: { naming: null, footerBlocks: null, buttonColours: null, ...NO_LISTS, limits: { subjectTarget: 70 } } })).toMatchObject({ ok: true });
     expect(await m.rules.saveTeamRules(vpnPage({ limits: { subjectMax: 40 } }))).toEqual({
       ok: false,
-      error: 'NordVPN campaigns would get "Subject, target characters" 70, above "Subject, maximum characters" 40, from the General page, their product\'s page and Settings together. Change one so the first is not above the second.',
+      error:
+        "For NordVPN campaigns, the page \"Knowledge base (General)\" sets “Subject, target characters” to 70, and the page \"Knowledge base (VPN)\" sets “Subject, maximum characters” to 40. “Subject, target characters” can't be more than “Subject, maximum characters”, so nothing was saved. Change one of the two numbers, then save again.",
     });
     expect(rulesFor(await m.rules.readTeamRules(), product.vpn).limits).toEqual({ subjectTarget: 70 });
     expect(await m.rules.saveTeamRules(vpnPage({ limits: { subjectMax: 40, subjectTarget: 35 } }))).toMatchObject({ ok: true });
@@ -378,7 +379,8 @@ describe("what a page clears, limits across pages, and removing every rule", () 
     const settings = (await getConfig()).limits;
     expect(await admin.updateJsonSetting("limits", JSON.stringify({ ...settings, subjectMax: 60 }))).toEqual({
       ok: false,
-      error: 'Campaigns would get "Subject, target characters" 70, above "Subject, maximum characters" 60, from the General page and Settings together. Change one so the first is not above the second.',
+      error:
+        "For every product's campaigns, the page \"Knowledge base (General)\" sets “Subject, target characters” to 70, and Guardrail limits in Settings sets “Subject, maximum characters” to 60. “Subject, target characters” can't be more than “Subject, maximum characters”, so nothing was saved. Change one of the two numbers, then save again.",
     });
     expect(await admin.updateJsonSetting("limits", JSON.stringify({ ...settings, subjectMax: 80 }))).toEqual({ ok: true });
   });

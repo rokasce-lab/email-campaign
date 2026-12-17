@@ -11,7 +11,9 @@ import { useConfirm } from "@/components/dialog";
 import { SectionBody } from "@/components/rule-section";
 import { RulesImpactPreview } from "@/components/rules-impact";
 import type { RuleImport } from "@/server/rules/reading";
+import type { Limits } from "@/server/guardrails/lint";
 import {
+  limitNotices,
   namingProblems,
   RULE_SECTIONS,
   scopeFromTitle,
@@ -207,7 +209,7 @@ function ProposalReview({
           <div>
             <p className="bodyXsMedium">{SECTION_LABELS[s]}: from this page</p>
             {sectionCleared(proposal.proposal, s) ? (
-              <p className="bodyXs text-tertiary">None: the table is there with only its first row, so saving removes these.</p>
+              <p className="bodyXs text-tertiary">None. The page has this table with only its heading row, so saving removes the ones saved before.</p>
             ) : (
               <SectionBody section={s} value={proposal.proposal[s]} />
             )}
@@ -375,7 +377,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. The rule states set under Rule states are kept. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. Your Block, Advise and Off choices under Rule states stay as they are. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });
@@ -473,11 +475,14 @@ export function TeamRulesSetting({
   versions,
   products,
   confluenceConnected,
+  settingsLimits,
 }: {
   rules: TeamRules;
   versions: RulesVersion[];
   products: Product[];
   confluenceConnected: boolean;
+  /** Guardrail limits in Settings, to say where a page's limit is not the one campaigns get. */
+  settingsLimits: Limits;
 }) {
   const scopes: RuleScope[] = ["all", ...products.map((p) => p.id), ...Object.keys(rules.products).filter((id) => !products.some((p) => p.id === id))];
   const setOf = (scope: RuleScope) => (scope === "all" ? rules.all : (rules.products[scope] ?? EMPTY));
@@ -549,6 +554,12 @@ export function TeamRulesSetting({
                     <dd className="mt-1 space-y-1">
                       <SectionBody section={s} value={set[s]} />
                       {source && <p className="bodyXs text-tertiary">{sourceLine(source)}</p>}
+                      {s === "limits" &&
+                        limitNotices(rules, settingsLimits, products, scope).map((notice) => (
+                          <p key={notice} role="status" className="bodyXs text-warning">
+                            {notice}
+                          </p>
+                        ))}
                       {s === "naming" && naming && (
                         <NamingOptional key={naming.parts.map((p) => p.label).join("\n")} naming={naming} scope={scope} />
                       )}
