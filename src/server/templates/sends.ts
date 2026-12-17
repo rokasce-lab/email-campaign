@@ -62,6 +62,12 @@ export type RenderInputs = {
   kit?: TemplateKitId;
   /** Present only for a product whose DP attribute is not vpn_user, so existing renders stay current. */
   dpAttribute?: string;
+  /**
+   * The team's template slots the email was built with, as its template
+   * honours them. Present only when a rule sets one, so existing renders stay
+   * current; a slot set or changed makes renders built without it stale.
+   */
+  templateSlots?: Record<string, string>;
 };
 
 export const renderFingerprint = (inputs: RenderInputs): string =>

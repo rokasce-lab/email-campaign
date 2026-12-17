@@ -33,7 +33,7 @@ export const DP_CONDITION = dpCondition(DEFAULT_DP_ATTRIBUTE);
 
 const output = (name: string) => `{{${name.trim()}}}`;
 
-const contentBlock = (name: string) =>
+export const contentBlock = (name: string) =>
   name.trim() ? `{{content_blocks.\${${name.trim()}}}}` : "";
 
 /** "$3.09/month" quotes the amount; the variable holds the amount alone. */

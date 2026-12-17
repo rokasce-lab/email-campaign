@@ -24,6 +24,7 @@ import type { EmailCopy } from "@/lib/schemas/copy";
 import type { AssembleInput } from "@/server/templates/assemble";
 import { liquidPlanFor } from "@/server/templates/liquid";
 import { fingerprintCtaColour, groupSends, renderFingerprint, type Send } from "@/server/templates/sends";
+import { applyTemplateSlots } from "@/server/templates/slots";
 import { templateFor, templateSourceHash } from "@/server/templates/registry";
 import { emailBadgeOf } from "@/lib/spec/badge";
 import { parseBriefVersion } from "@/lib/spec/gaps";
@@ -54,16 +55,25 @@ export async function assemblyContext(campaignId: string) {
   const { payload, spec } = parseBriefVersion(row);
   const rules = rulesFor(config.teamRules, campaign?.workstreamId);
   const plan = spec ? liquidPlanFor(spec) : null;
+  const kit = templateKitOf(campaign?.templateKit);
+  // The team's template slots fill in the badge, footer and shell blocks the campaign leaves open, as the button colour does its colour.
+  const slotted = applyTemplateSlots(kit, rules.templateSlots, {
+    badge: emailBadgeOf(spec),
+    footer: plan ? plan.footer : null,
+    settingsFooter: config.footerSnippet,
+    shellBlocksOff: config.shellBlocksOff,
+  });
   return {
     briefVersionId: row.id,
     brief: payload,
     spec,
     plan,
-    footer: plan ? plan.footer : config.footerSnippet,
-    shellBlocksOff: config.shellBlocksOff,
+    footer: slotted.footer,
+    shellBlocksOff: slotted.shellBlocksOff,
     ctaColour: ctaColourFor(spec?.details.messageType ?? "", rules.buttonColours),
-    badge: emailBadgeOf(spec),
-    kit: templateKitOf(campaign?.templateKit),
+    badge: slotted.badge,
+    templateSlots: slotted.slots,
+    kit,
     dpAttribute: campaign?.dpAttribute || DEFAULT_DP_ATTRIBUTE,
     ...(await approvedImages(campaignId, config.publicAssetBaseUrl)),
   };
@@ -114,6 +124,7 @@ export async function resolveSend(ctx: AssemblyContext, send: Send<ContentItem>)
           footer: ctx.footer,
           ...(ctx.shellBlocksOff.length ? { shellBlocksOff: ctx.shellBlocksOff } : {}),
           ...(fingerprintCtaColour(ctx.kit, ctx.ctaColour) ? { ctaColour: ctx.ctaColour } : {}),
+          ...(Object.keys(ctx.templateSlots).length ? { templateSlots: ctx.templateSlots } : {}),
           ...(ctx.badge?.kind === "built" ? { badge: ctx.badge.badge } : {}),
           ...(ctx.kit !== DEFAULT_TEMPLATE_KIT ? { kit: ctx.kit } : {}),
           ...(ctx.dpAttribute !== DEFAULT_DP_ATTRIBUTE ? { dpAttribute: ctx.dpAttribute } : {}),

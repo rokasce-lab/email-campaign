@@ -1,7 +1,7 @@
 import type { CheerioAPI, Cheerio } from "cheerio";
 import type { AnyNode, Element } from "domhandler";
 import type { Badge } from "@/lib/spec/badge";
-import type { TemplateKitId } from "@/lib/template-kits";
+import type { TemplateKitId, TemplateSlot } from "@/lib/template-kits";
 import type { IconSlot, ImageSlot, LinkHrefs, SpacerHeight, SpotSlot } from "../blocks";
 
 export type ShellOptions = {
@@ -51,6 +51,13 @@ export type TemplateKit = {
   buttonColour: string;
   /** How wide the email shows a standard image. */
   heroWidth: number;
+  /**
+   * The named places the team's rules may set (KIT_INFO), each with the values
+   * it takes. A kit declares only what it can honour without changing its
+   * markup's structure: no badge without a badge design, a block only if the
+   * shell has it on a line of its own.
+   */
+  slots: readonly TemplateSlot[];
   renderShell(opts: ShellOptions): string;
   header(text: string): string;
   body(text: string, links?: LinkHrefs): string;

@@ -15,6 +15,8 @@ import {
   scopeLabel,
   SECTION_LABELS,
   rulesProposal,
+  slotKitsFor,
+  templateSlotProblems,
   type TeamRules,
 } from "@/lib/rules/team-rules";
 import { isGuardrailRule, RULE_STATE_LABELS, RULE_STATES, ruleLabel, type RuleState } from "@/lib/rules/rule-states";
@@ -66,7 +68,7 @@ export async function proposeRulesFromConfluence(pasted: string): Promise<RuleIm
 
 const saveInput = z.object({ title: z.string().min(1), origin: ruleOrigin, proposal: rulesProposal, scope: z.string().min(1) });
 
-const products = () => db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug }).from(workstreams);
+const products = () => db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug, templateKit: workstreams.templateKit }).from(workstreams);
 
 const withSet = (rules: TeamRules, scope: RuleScope, set: RuleSet): TeamRules =>
   scope === "all" ? { ...rules, all: set } : { ...rules, products: { ...rules.products, [scope]: set } };
@@ -128,6 +130,9 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
   if (problems.length) return { ok: false, error: problems.join(" ") };
 
   if (!(await knownScope(scope))) return { ok: false, error: "That product is no longer in the list. Reload the page and choose again." };
+  // Checked here, against the product chosen, because the same page can be saved for another product than its title names.
+  const slotProblems = proposal.templateSlots ? templateSlotProblems(proposal.templateSlots, slotKitsFor(scope, await products())) : [];
+  if (slotProblems.length) return { ok: false, error: slotProblems.join(" ") };
   const covered = covers(proposal);
   const importedAt = new Date().toISOString();
   const summary = `"${title}": ${covered.map((s) => SECTION_LABELS[s].toLowerCase()).join(", ")} for ${scopeLabel(scope, await products())}.`;
@@ -141,6 +146,7 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
         voice: covered.includes("voice") ? proposal.voice : had.voice,
         visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
         examples: covered.includes("examples") ? proposal.examples : had.examples,
+        templateSlots: covered.includes("templateSlots") ? proposal.templateSlots : had.templateSlots,
       }),
       sources: [
         ...current.sources.filter((s) => s.scope !== scope || !covered.includes(s.section)),
