@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { errorMessage } from "@/lib/error-message";
 import { saveRuleStates } from "@/server/actions/rules";
 import { SaveRow, useServerValue } from "@/components/admin-form-kit";
+import { RulesImpactPreview } from "@/components/rules-impact";
 import { scopeLabel, type Product, type RuleScope, type TeamRules } from "@/lib/rules/team-rules";
 import {
   GUARDRAIL_RULE_IDS,
@@ -64,6 +65,11 @@ function ScopeStates({ scope, rules }: { scope: RuleScope; rules: TeamRules }) {
           </fieldset>
         ))}
       </div>
+      {dirty && (
+        <div className="mt-4">
+          <RulesImpactPreview change={{ kind: "states", scope, states: value }} />
+        </div>
+      )}
       <SaveRow
         pending={pending}
         dirty={dirty}

@@ -7,11 +7,15 @@ import { listDisclaimers, listExamples, promotableCampaigns } from "@/server/act
 import { listUsers } from "@/server/actions/users";
 import { listWorkstreams } from "@/server/actions/campaigns";
 import { listTeamRulesVersions } from "@/server/actions/rules";
+import { reviewReasonSummary, ruleNoiseReport } from "@/server/actions/rule-reports";
 import { SHELL_BLOCKS } from "@/server/templates/blocks";
 import { confluenceConfig } from "@/server/knowledge/confluence";
 import { jiraConfig } from "@/server/jira/client";
 
 export const dynamic = "force-dynamic";
+
+/** The period the rule noise report opens on. */
+const NOISE_DAYS = 90;
 
 /**
  * Config-as-content, with an owner.
@@ -32,7 +36,7 @@ export default async function AdminPage() {
       </Shell>
     );
 
-  const [config, disclaimerRows, examples, campaigns, userRows, productRows, rulesVersions] = await Promise.all([
+  const [config, disclaimerRows, examples, campaigns, userRows, productRows, rulesVersions, noise, reasons] = await Promise.all([
     getConfig(),
     user.role === "admin" ? listDisclaimers() : Promise.resolve([]),
     listExamples(),
@@ -40,6 +44,8 @@ export default async function AdminPage() {
     user.role === "admin" ? listUsers() : Promise.resolve([]),
     user.role === "admin" ? listWorkstreams() : Promise.resolve([]),
     user.role === "admin" ? listTeamRulesVersions() : Promise.resolve([]),
+    user.role === "admin" ? ruleNoiseReport(NOISE_DAYS) : Promise.resolve([]),
+    user.role === "admin" ? reviewReasonSummary() : Promise.resolve([]),
   ]);
 
   return (
@@ -104,6 +110,7 @@ export default async function AdminPage() {
           label,
         }))}
         currentUserId={user.id}
+        reports={{ noise, noiseDays: NOISE_DAYS, reasons }}
       />
     </Shell>
   );
