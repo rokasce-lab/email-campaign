@@ -1,6 +1,8 @@
 import { approvalsForCampaign, campaignEvents } from "@/server/actions/campaigns";
 import { gateLabel } from "@/server/workflow/gates";
 import { describeEvent } from "@/lib/event-labels";
+import { ruleExceptionsFor } from "@/server/actions/rule-exceptions";
+import { RuleExceptions } from "@/components/rule-exceptions";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +13,10 @@ export default async function ActivityPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [events, approvals] = await Promise.all([
+  const [events, approvals, exceptions] = await Promise.all([
     campaignEvents(id, 200),
     approvalsForCampaign(id),
+    ruleExceptionsFor(id),
   ]);
 
   return (
@@ -52,6 +55,10 @@ export default async function ActivityPage({
               )}
             </div>
           ))}
+        </div>
+        {/* What reviewers signed off with: the guardrails someone set aside. Withdrawn on the copy tab. */}
+        <div className="mt-6 empty:hidden">
+          <RuleExceptions exceptions={exceptions} canWithdraw={false} />
         </div>
       </section>
 

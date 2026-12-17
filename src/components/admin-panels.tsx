@@ -13,6 +13,7 @@ import { CanvasTemplatesSetting } from "@/components/admin-canvas-templates";
 import { Products } from "@/components/admin-products";
 import { ShellBlocksSetting } from "@/components/admin-shell-blocks";
 import { TeamRulesSetting } from "@/components/admin-team-rules";
+import { RuleStatesSetting } from "@/components/admin-rule-states";
 import type { RulesVersion } from "@/server/actions/rules";
 import { TeamIconUrlsSetting } from "@/components/admin-team-icon-urls";
 import type { TeamRules } from "@/lib/rules/team-rules";
@@ -121,6 +122,7 @@ export function AdminPanels({
             label: "Guardrails",
             content: (
               <>
+                <RuleStatesSetting rules={config.teamRules} products={products} />
                 <LimitsForm initial={config.limits} />
                 <LexiconsForm initial={config.lexicons} />
                 <AllowlistForm initial={config.tokenAllowlist} />

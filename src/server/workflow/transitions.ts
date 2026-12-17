@@ -212,3 +212,14 @@ export function findTransition(
 ): Transition | undefined {
   return availableTransitions(at, role).find((t) => moveOf(t) === move);
 }
+
+/**
+ * Whether this role may move the campaign a step on from where it stands now.
+ * The same people may set a guardrail aside on it (an override or a skip):
+ * whoever moves the campaign on answers for what goes with it.
+ */
+export function canAdvance(at: CampaignPosition, role: UserRole): boolean {
+  return availableTransitions(at, role).some(
+    (t) => !t.hold && t.to !== "CANCELLED" && stepIndex(t.to) > stepIndex(t.from),
+  );
+}

@@ -21,7 +21,9 @@ import { regenGroupFor } from "@/server/ai/scope";
 import { getCurrentUser } from "@/server/auth";
 import { copyRightsFor, pausedFor } from "@/server/workflow/rights";
 import { positionOf, TERMINAL_STATES } from "@/server/workflow/states";
-import { findTransition } from "@/server/workflow/transitions";
+import { canAdvance, findTransition } from "@/server/workflow/transitions";
+import { ruleExceptionsFor } from "@/server/actions/rule-exceptions";
+import { RuleExceptions } from "@/components/rule-exceptions";
 import type { Channel } from "@/lib/schemas/types";
 import { touchpointsFor } from "@/lib/schemas/brief";
 import { BLOCK_KINDS, type BlockKind } from "@/lib/schemas/blocks";
@@ -52,6 +54,7 @@ export default async function CopyPage({
     generation,
     spec,
     assetRows,
+    exceptions,
   ] =
     await Promise.all([
       getCampaign(id),
@@ -66,6 +69,7 @@ export default async function CopyPage({
       generationStatus(id),
       currentSpec(id),
       assetsForCampaign(id),
+      ruleExceptionsFor(id),
     ]);
 
   // Variant keys are canonical identifiers; only the brief knows the labels
@@ -169,6 +173,8 @@ export default async function CopyPage({
   // The same table the server checks: the move exists for this role and the campaign is not paused.
   const canSign = Boolean(at && user && findTransition(at, "OUTPUT", user.role));
   const canSend = Boolean(at && user && findTransition(at, "COPY_REVIEW", user.role));
+  // Whoever may move the campaign on may also set a guardrail aside on it, with a reason.
+  const canSetAside = Boolean(at && user && canAdvance(at, user.role));
   // addQuotableFact is the requester's and refused once the campaign is done or cancelled.
   const canEditBrief =
     (user?.role === "retention" || user?.role === "admin") && !!at && !TERMINAL_STATES.includes(at.status);
@@ -224,6 +230,8 @@ export default async function CopyPage({
         </CopyProgress>
       )}
 
+      <RuleExceptions exceptions={exceptions} canWithdraw={canSetAside} />
+
       <CopyWorkspace
         campaignId={id}
         items={views}
@@ -239,6 +247,7 @@ export default async function CopyPage({
         ai={ai}
         versions={versions}
         canEditBrief={canEditBrief}
+        canSetAside={canSetAside}
         deal={spec?.details.deal ?? null}
         inReview={inReview}
         initialGeneration={generation}
