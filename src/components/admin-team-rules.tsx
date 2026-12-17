@@ -114,9 +114,9 @@ const sourceLine = (s: RuleSource) =>
   `From "${s.title}" (${s.origin.kind === "pdf" ? "PDF" : "Confluence"}), imported ${new Date(s.importedAt).toLocaleDateString()} by ${s.importedBy}.`;
 
 const covers = (p: RulesProposal): RuleSection[] =>
-  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "templateSlots" ? Boolean(p[s]?.length) : p[s] !== null));
+  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "examples" || s === "templateSlots" ? Boolean(p[s]?.length) : p[s] !== null));
 
-const EMPTY: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null };
+const EMPTY: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null, templateSlots: null };
 
 type Proposal = Extract<RuleImport, { ok: true }>;
 
@@ -158,7 +158,7 @@ function ProposalReview({
 
   return (
     <div className="space-y-3 rounded-sm border border-secondary p-3">
-      <p className="bodySmMedium">What the AI read from &quot;{proposal.title}&quot;</p>
+      <p className="bodySmMedium">What the app read from &quot;{proposal.title}&quot;</p>
       <label className="flex items-center gap-2 bodyXs">
         Applies to
         <SelectField
@@ -349,7 +349,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks, colours and template slots are removed, and campaigns are not checked against them until you import the pages again. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples and template slots are removed. Until you import the pages again, campaigns are not checked against them and the AI goes back to the texts in Settings. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });
@@ -469,6 +469,12 @@ export function TeamRulesSetting({
           the rules it covers, for the products it is for. A page titled &quot;(VPN)&quot; or &quot;(Pass)&quot; is for that
           product, matched by name to the products campaigns are created under; &quot;(General)&quot; is for all of them. A product&apos;s own rules come first, and the rules for all
           products fill in what it leaves out.
+        </p>
+        <p className="mt-1 bodyXs text-tertiary">
+          A Confluence page can also give the copy voice and the visual guidance, under headings named &quot;Voice&quot; and
+          &quot;Visual guidance&quot;, and tables of good and not-this examples. These are read from the page as written, not by
+          the AI, and the copy and image AI are shown them for the product&apos;s campaigns in place of the voice charter and the
+          visual rules in Settings. A PDF gives none of them.
         </p>
       </div>
 

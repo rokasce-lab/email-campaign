@@ -2,6 +2,8 @@ import { layoutName } from "@/lib/email-layout";
 import { emailLayoutOf } from "@/lib/spec/rules";
 import { detailsContext } from "@/lib/spec/visuals";
 import type { CampaignSpec } from "@/lib/spec/schema";
+import type { RuleExample } from "@/lib/rules/team-rules";
+import { visualExamplesBlock } from "./describe-references";
 import { textModel } from "./text-model";
 
 /**
@@ -14,15 +16,18 @@ export type DescriptionInput = {
   spec: CampaignSpec;
   /** The chosen email visual type as the form shows it, e.g. "Spot illustration"; empty when none. */
   requirement: string;
+  /** The product's visual guidance, or the visual rules in Settings when no page gives one. */
   visualRules: string;
+  /** The product's visual examples from its page. */
+  examples?: RuleExample[];
 };
 
 export type DescriptionDraft = { ok: true; text: string } | { ok: false; reason: string };
 
-const SYSTEM = (visualRules: string) => `You write the visual description for one NordVPN retention email: \
+const SYSTEM = (visualRules: string, examples?: RuleExample[]) => `You write the visual description for one NordVPN retention email: \
 what its image should show, for the designer and the image model. The retention team's visual rules come first:
 
-${visualRules.trim()}
+${visualRules.trim()}${visualExamplesBlock(examples)}
 
 Write 2 to 4 short plain sentences, under 80 words in all: the one scene or pictogram that carries the \
 email's main benefit, its mood, and anything the team's rules say to add (badge, price, logo). Concrete and \
@@ -42,7 +47,7 @@ export async function draftDescription(input: DescriptionInput): Promise<Descrip
     .filter(Boolean)
     .join("\n");
   try {
-    const text = (await model.ask({ system: SYSTEM(input.visualRules), user, maxTokens: 400 })).trim();
+    const text = (await model.ask({ system: SYSTEM(input.visualRules, input.examples), user, maxTokens: 400 })).trim();
     return text ? { ok: true, text } : { ok: false, reason: "The model returned nothing. Try again." };
   } catch (e) {
     return { ok: false, reason: `The model could not draft it: ${(e as Error).message}` };

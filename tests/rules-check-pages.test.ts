@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { RulesProposal } from "@/lib/rules/team-rules";
+import { RULE_SECTIONS, rulesFor } from "@/lib/rules/team-rules";
+import type { AiReading } from "@/server/rules/extract";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-rule-pages-"));
 process.env.DATA_DIR = dir;
@@ -31,14 +32,16 @@ const PAGES: Record<string, { title: string; version: number; parent: string | n
   "150": { title: "Team notes", version: 2, parent: "100" },
   "250": { title: "Braze naming rules", version: 1, parent: "100" },
 };
-const READS: Record<string, RulesProposal | null> = {
+const READS: Record<string, AiReading | null> = {
   "RT Comms AI": null,
   "Team notes": null,
   "Braze naming rules": null,
-  "Knowledge base (VPN)": { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#E02F1F" }, templateSlots: null },
-  "Knowledge base (General)": { naming: null, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, templateSlots: null },
+  "Knowledge base (VPN)": { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#E02F1F" } },
+  "Knowledge base (General)": { naming: null, footerBlocks: ["V-footer-a_LOC"], buttonColours: null },
 };
 const readTitles: string[] = [];
+/** A page's body as Confluence stores it, where the test needs more than its title. */
+const BODIES: Record<string, string> = {};
 
 let m: {
   db: typeof import("@/server/db").db;
@@ -53,7 +56,7 @@ beforeAll(async () => {
     if (children) return Response.json({ results: Object.entries(PAGES).filter(([, p]) => p.parent === children[1]).map(([id]) => ({ id })) });
     const id = route.match(/^pages\/(\d+)/)![1];
     const p = PAGES[id];
-    return Response.json({ id, title: p.title, version: { number: p.version }, parentId: p.parent, parentType: p.parent ? "page" : null, body: { storage: { value: `<p>${p.title}</p>` } } });
+    return Response.json({ id, title: p.title, version: { number: p.version }, parentId: p.parent, parentType: p.parent ? "page" : null, body: { storage: { value: BODIES[id] ?? `<p>${p.title}</p>` } } });
   });
   const dbMod = await import("@/server/db");
   const { migrate } = await import("drizzle-orm/better-sqlite3/migrator");
@@ -67,7 +70,7 @@ beforeAll(async () => {
   (await import("@/server/rules/extract")).__setRulesExtractorForTests(async (page) => {
     readTitles.push(page.title);
     const proposal = READS[page.title];
-    return { ok: true, proposal: proposal ?? { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null }, meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 } };
+    return { ok: true, proposal: proposal ?? { naming: null, footerBlocks: null, buttonColours: null }, meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 } };
   });
 });
 
@@ -118,7 +121,7 @@ describe("checking every knowledge-base page", () => {
 
   it("proposes a page whose rules changed", async () => {
     PAGES["200"].version = 15;
-    READS["Knowledge base (VPN)"] = { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#00CFB6" }, templateSlots: null };
+    READS["Knowledge base (VPN)"] = { naming: null, footerBlocks: null, buttonColours: { transactional: "#3E5FFF", marketing: "#00CFB6" } };
     expect(statuses(await check())["Knowledge base (VPN)"]).toBe("proposal");
   });
 });
@@ -143,7 +146,7 @@ describe("saves and checks that meet the admin's own choices", () => {
       { label: "Product name", kind: "oneOf", values: ["V"], optional: false, scope: "campaign", note: "" },
       { label: "Campaign type", kind: "words", values: [], optional: false, scope: "campaign", note: "" },
     ], examples: ["V-Retention"] } as const;
-    READS["Braze naming rules"] = { naming: structuredClone(naming) as never, footerBlocks: null, buttonColours: null, templateSlots: null };
+    READS["Braze naming rules"] = { naming: structuredClone(naming) as never, footerBlocks: null, buttonColours: null };
     PAGES["250"].version = 40;
     const first = (await check()).find((p) => p.title === "Braze naming rules")!;
     if (first.status !== "proposal") throw new Error(`expected a proposal, got ${first.status}`);
@@ -155,7 +158,7 @@ describe("saves and checks that meet the admin's own choices", () => {
     expect(again.status, "the page's rules are the ones in use, optional parts aside").toBe("same");
     expect((await check()).find((p) => p.title === "Braze naming rules")!.status).toBe("unchanged");
 
-    READS["Braze naming rules"] = { naming: { ...structuredClone(naming), examples: ["V-Retention", "V-Upgrade"] } as never, footerBlocks: null, buttonColours: null, templateSlots: null };
+    READS["Braze naming rules"] = { naming: { ...structuredClone(naming), examples: ["V-Retention", "V-Upgrade"] } as never, footerBlocks: null, buttonColours: null };
     PAGES["250"].version = 42;
     const changed = (await check()).find((p) => p.title === "Braze naming rules")!;
     if (changed.status !== "proposal") throw new Error(`expected a proposal, got ${changed.status}`);
@@ -184,7 +187,7 @@ describe("a page checked before the app read a section", () => {
     const { eq } = await import("drizzle-orm");
     const [row] = await m.db.select().from(m.schema.settings).where(eq(m.schema.settings.key, "teamRulesPageChecks"));
     const checks = row.value as Record<string, Record<string, unknown>>;
-    for (const c of Object.values(checks)) c.readFor = "naming,footerBlocks,buttonColours,templateSlots,emailColours";
+    for (const c of Object.values(checks)) c.readFor = `${RULE_SECTIONS.join(",")},emailColours`;
     await m.db.update(m.schema.settings).set({ value: checks as never }).where(eq(m.schema.settings.key, "teamRulesPageChecks"));
     const settled = Object.entries(checks).filter(([id, c]) => PAGES[id]?.version === c.version).map(([, c]) => c.title as string);
     expect(settled.length).toBeGreaterThan(0);
@@ -201,7 +204,7 @@ describe("removing every rule to start again", () => {
     const out = await m.rules.removeAllTeamRules();
     expect(out).toEqual({ ok: true, version: last + 1 });
     const after = await m.rules.readTeamRules();
-    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null, templateSlots: null });
+    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null, templateSlots: null });
     expect(after.products).toEqual({});
     expect(after.sources).toEqual([]);
     expect((await m.rules.listTeamRulesVersions())[0].summary).toBe("Removed all rules.");
@@ -212,5 +215,45 @@ describe("removing every rule to start again", () => {
 
     expect(await m.rules.restoreTeamRules(last)).toMatchObject({ ok: true });
     expect((await m.rules.readTeamRules()).products).toEqual(before.products);
+  });
+});
+
+describe("the voice, visual guidance and examples on a page", () => {
+  const page = (examples: string) =>
+    `<h2>Footers</h2><p>Kept on the General page.</p>
+    <h2>Voice</h2><p>Plain words, one value per email.</p>
+    <h2>Visual guidance</h2><p>One calm scene.</p>
+    <h2>Copy examples</h2><table><tbody><tr><th>Topic</th><th>Good</th><th>Not this</th></tr>${examples}</tbody></table>`;
+
+  it("reads them from the page as written, saves them for the page's product, and reads the page again only when it moves", async () => {
+    const vpn = (await m.db.select().from(m.schema.workstreams)).find((w) => w.slug === "nordvpn")!.id;
+    PAGES["400"] = { title: "Copy guide (VPN)", version: 1, parent: "100" };
+    BODIES["400"] = page("<tr><td>Subject</td><td>Your VPN ends in 3 days</td><td>LAST CHANCE</td></tr>");
+    const read = (await check()).find((p) => p.title === "Copy guide (VPN)")!;
+    if (read.status !== "proposal") throw new Error(`expected a proposal, got ${read.status}`);
+    expect(read.proposal.proposal).toMatchObject({
+      naming: null,
+      footerBlocks: null,
+      voice: "Plain words, one value per email.",
+      visualGuidance: "One calm scene.",
+      examples: [{ kind: "copy", topic: "Subject", good: "Your VPN ends in 3 days", notThis: "LAST CHANCE", why: "" }],
+    });
+    expect(read.proposal.problems).toEqual([]);
+
+    expect(await m.rules.saveTeamRules({ ...read.proposal, scope: vpn })).toMatchObject({ ok: true });
+    const saved = await m.rules.readTeamRules();
+    expect(rulesFor(saved, vpn)).toMatchObject({ voice: "Plain words, one value per email.", visualGuidance: "One calm scene." });
+    expect(saved.all.voice, "the page is for NordVPN only").toBeNull();
+    expect(saved.sources.filter((s) => s.title === "Copy guide (VPN)").map((s) => s.section)).toEqual(["voice", "visualGuidance", "examples"]);
+    expect((await m.rules.listTeamRulesVersions())[0].summary).toBe('"Copy guide (VPN)": copy voice, visual guidance, good and not-this examples for NordVPN.');
+    expect((await check()).find((p) => p.title === "Copy guide (VPN)")!.status).toBe("unchanged");
+  });
+
+  it("will not save a page whose examples table has a row without a good example, and says which", async () => {
+    PAGES["400"].version = 2;
+    BODIES["400"] = page("<tr><td>Subject</td><td></td><td>LAST CHANCE</td></tr>");
+    const read = (await check()).find((p) => p.title === "Copy guide (VPN)")!;
+    if (read.status !== "proposal") throw new Error(`expected a proposal, got ${read.status}`);
+    expect(read.proposal.problems).toEqual(['In the examples table under "Copy examples", "Subject" has no good example.']);
   });
 });

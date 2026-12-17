@@ -1,11 +1,20 @@
 import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
-import { rulesProposal, type RulesProposal } from "@/lib/rules/team-rules";
+import { rulesProposal } from "@/lib/rules/team-rules";
 import { callCost, gatewayClient } from "@/server/ai/gateway";
 import type { RulePage } from "./sources";
 
+/**
+ * The sections the AI reads. The voice, the visual guidance and the examples
+ * are read from the page as written (./guidance.ts), and the template slots
+ * from its table (./template-slots.ts), so the AI is not asked for them and
+ * cannot answer them.
+ */
+const aiSections = rulesProposal.pick({ naming: true, footerBlocks: true, buttonColours: true });
+export type AiReading = z.infer<typeof aiSections>;
+
 export type Extraction =
-  | { ok: true; proposal: RulesProposal; meta: { model: string; costUsdMicros: number | null; latencyMs: number } }
+  | { ok: true; proposal: AiReading; meta: { model: string; costUsdMicros: number | null; latencyMs: number } }
   | { ok: false; error: string };
 export type RulesExtractor = (page: RulePage) => Promise<Extraction>;
 
@@ -40,13 +49,9 @@ function withoutEmptyColours(input: unknown): unknown {
   return colours && colours.transactional == null && colours.marketing == null ? { ...(input as object), buttonColours: null } : input;
 }
 
-/**
- * The tool's input is the app's own schema, so the model cannot answer in a
- * shape the app does not read. Template slots are left out: they are read from
- * the page's table as written (template-slots.ts), never by the AI.
- */
+/** The tool's input is the app's own schema, so the model cannot answer in a shape the app does not read. */
 function inputSchema(): Anthropic.Tool.InputSchema {
-  const { $schema: _drop, ...schema } = z.toJSONSchema(rulesProposal.omit({ templateSlots: true }), { io: "input" }) as Record<string, unknown>;
+  const { $schema: _drop, ...schema } = z.toJSONSchema(aiSections, { io: "input" }) as Record<string, unknown>;
   return schema as Anthropic.Tool.InputSchema;
 }
 
@@ -78,7 +83,7 @@ export const anthropicExtractor: RulesExtractor = async (page) => {
   }
   const call = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === TOOL);
   if (!call) return { ok: false, error: "The AI did not record any rules for this page." };
-  const parsed = rulesProposal.safeParse(withoutEmptyColours(call.input));
+  const parsed = aiSections.safeParse(withoutEmptyColours(call.input));
   if (!parsed.success)
     return { ok: false, error: `The AI's reading did not fit the rules format: ${parsed.error.issues[0]?.message ?? "unknown"}` };
   return { ok: true, proposal: parsed.data, meta: { model, costUsdMicros: callCost(response.usage), latencyMs: Date.now() - started } };

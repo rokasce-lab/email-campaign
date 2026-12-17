@@ -14,6 +14,7 @@ import { expectedCells, type ExpectedCell } from "@/server/copy/expected-cells";
 import { factsFor, expectedDaysFor } from "@/server/guardrails/facts-for";
 import { encodeVariantKey, variantTuples } from "@/lib/schemas/variant-key";
 import { templateFor } from "@/server/templates/registry";
+import { exampleLines } from "./guidance";
 import type { GenerateRequest } from "./provider";
 
 /**
@@ -24,7 +25,8 @@ import type { GenerateRequest } from "./provider";
  * requests: it sits above the `cache_control` breakpoint, so one volatile value
  * in here costs a cache read on every call. Anything request-specific — the
  * brief, the target cells, the locked fields — belongs in `buildUserMessage`,
- * which is after the breakpoint.
+ * which is after the breakpoint. The voice and the team's examples may differ
+ * by product, as the exemplars after them do, but never by request.
  *
  * v4 is about shape and sequence. The archived v3 drafts were 100-word
  * promotional emails with bullets for a campaign whose approved copy is 30
@@ -35,7 +37,7 @@ import type { GenerateRequest } from "./provider";
 export const PROMPT_VERSION = "system@v4";
 
 export function buildSystemPrompt(
-  request: Pick<GenerateRequest, "voiceCharter" | "limits" | "bannedClaims">,
+  request: Pick<GenerateRequest, "voiceCharter" | "limits" | "bannedClaims" | "copyExamples">,
 ): string {
   const l = request.limits;
   const parts = [
@@ -44,6 +46,14 @@ export function buildSystemPrompt(
     "## Voice charter",
     request.voiceCharter ||
       "Prioritise value through everyday human situations. Simplicity is the core principle.",
+    ...(request.copyExamples?.length
+      ? [
+          "",
+          "## Examples from the team's pages",
+          "What the team wants (Good) and does not want (Not this) in this product's copy. Follow the pattern, never copy the wording, and never take a number, price or code from an example.",
+          ...exampleLines(request.copyExamples),
+        ]
+      : []),
     "",
     "## What the copywriters actually produce",
     "The approved examples are the target, not a lower bound. A retention email body is usually one opening sentence that states the situation and the value, one offer line, and at most one closing line — 25–45 words. Feature lists appear only when the brief lists features AND the template has a bullet slot. Never pad to a word count; if the brief is one idea, the email is one idea.",

@@ -3,6 +3,7 @@ import { NOT_READ, RULE_GUIDES } from "@/lib/rules/page-guide";
 import { rulesFor, slotKitsFor, teamRules, templateSlotProblems, type TemplateSlotRow } from "@/lib/rules/team-rules";
 import { KIT_INFO, TEMPLATE_KITS, type TemplateKitId } from "@/lib/template-kits";
 import { pageReport } from "@/server/rules/page-check";
+import { NO_SET } from "@/server/rules/reading";
 import { readTemplateSlots } from "@/server/rules/template-slots";
 import { assemble, DEFAULT_FOOTER_SNIPPET, type AssembleInput } from "@/server/templates/assemble";
 import { BADGE_STRIP_MARK } from "@/server/templates/blocks";
@@ -128,7 +129,7 @@ describe("reading the Template slots table", () => {
 
 describe("checking a knowledge-base page", () => {
   const origin = { kind: "confluence" as const, pageId: "1", version: 2 };
-  const read = (templateSlots: TemplateSlotRow[]) => ({ proposal: { naming: null, footerBlocks: null, buttonColours: null, templateSlots }, problems: [] });
+  const read = (templateSlots: TemplateSlotRow[]) => ({ proposal: { ...NO_SET, templateSlots }, problems: [] });
   const slots = (r: ReturnType<typeof pageReport>) => r.rules.find((x) => x.section === "templateSlots");
 
   it("says a slot the page's product can't take can't be used, and why", () => {

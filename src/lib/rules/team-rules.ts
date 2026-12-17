@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { KIT_INFO, slotTakes, TEMPLATE_KITS, templateKitOf, type TemplateKitId } from "@/lib/template-kits";
+import { teamRuleStates, type RuleStates } from "./rule-states";
 
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
  * Confluence later) and kept as data the app checks against. Each section is
- * replaced as a whole when a page that covers it is imported.
+ * replaced as a whole when a page that covers it is imported. The voice, the
+ * visual guidance and the examples are not checked: they are what the copy and
+ * image AI are shown, in place of the texts in Settings.
  *
  * A naming part has a kind from a fixed list rather than a free pattern: the
  * page says what a part is ("Year and Q - 25Q2"), the app owns how that is
@@ -42,6 +45,28 @@ export const buttonColours = z
 export type ButtonColours = z.infer<typeof buttonColours>;
 
 /**
+ * How the copy or the visuals should be, in the page's own words. Read as
+ * written, never summarised, and capped so one page cannot crowd out the rest
+ * of a prompt.
+ */
+export const GUIDANCE_MAX = 4000;
+export const guidanceText = z.string().trim().min(1).max(GUIDANCE_MAX);
+
+/** One row of a page's examples table, kept as written. */
+export const EXAMPLE_TEXT_MAX = 600;
+export const EXAMPLES_MAX = 40;
+const exampleText = z.string().trim().max(EXAMPLE_TEXT_MAX);
+export const ruleExample = z.object({
+  /** "copy" goes to the copy AI, "visual" (a picture described in words) to the image AI. */
+  kind: z.enum(["copy", "visual"]),
+  topic: exampleText.min(1),
+  good: exampleText.min(1),
+  notThis: exampleText.default(""),
+  why: exampleText.default(""),
+});
+export type RuleExample = z.infer<typeof ruleExample>;
+
+/**
  * One row of a page's "Template slots" table: a slot of the product's email
  * template and the value the page picks for it, as the template declares them
  * (KIT_INFO). A row the page words in a way no template knows keeps the page's
@@ -50,13 +75,16 @@ export type ButtonColours = z.infer<typeof buttonColours>;
 export const templateSlotRow = z.object({ slot: z.string(), value: z.string() });
 export type TemplateSlotRow = z.infer<typeof templateSlotRow>;
 
-export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours", "templateSlots"] as const;
+export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours", "voice", "visualGuidance", "examples", "templateSlots"] as const;
 export type RuleSection = (typeof RULE_SECTIONS)[number];
 
 export const SECTION_LABELS: Record<RuleSection, string> = {
   naming: "Braze naming rules",
   footerBlocks: "Footer content blocks",
   buttonColours: "Button colours",
+  voice: "Copy voice",
+  visualGuidance: "Visual guidance",
+  examples: "Good and not-this examples",
   templateSlots: "Template slots",
 };
 
@@ -118,6 +146,9 @@ export const rulesProposal = z.object({
   naming: namingRules.nullable().default(null),
   footerBlocks: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).nullable().default(null),
   buttonColours: buttonColours.nullable().default(null),
+  voice: guidanceText.nullable().default(null),
+  visualGuidance: guidanceText.nullable().default(null),
+  examples: z.array(ruleExample).max(EXAMPLES_MAX).nullable().default(null),
   /** Read from a table, never by the AI, so only a Confluence page gives them. */
   templateSlots: z.array(templateSlotRow).nullable().default(null),
 });
@@ -133,6 +164,8 @@ export const teamRules = z.object({
       z.array(ruleSource),
     )
     .default([]),
+  /** Each guardrail rule's state, set by an admin (Admin → Guardrails); none in a save from before. */
+  ruleStates: teamRuleStates,
 });
 export type TeamRules = z.infer<typeof teamRules>;
 
@@ -181,22 +214,48 @@ export function parseTeamRules(stored: unknown, products: Product[]): TeamRules 
 /** Slot id to value: the template slots one product's emails are built with. */
 export type TemplateSlotValues = Record<string, string>;
 
-/** The rules one campaign is checked against. */
-export type ProductRules = { naming: NamingRules | null; footerBlocks: string[]; buttonColours: ButtonColours | null; templateSlots: TemplateSlotValues };
+/** The rules one campaign is checked against, and the guidance its copy and visuals are written with. */
+export type ProductRules = {
+  naming: NamingRules | null;
+  footerBlocks: string[];
+  buttonColours: ButtonColours | null;
+  voice: string | null;
+  visualGuidance: string | null;
+  examples: RuleExample[];
+  templateSlots: TemplateSlotValues;
+};
 
-/** A product's own rules, with the rules for all products filling each section, and each button colour and template slot, it leaves out. */
+/**
+ * A product's own rules, with the rules for all products filling each section,
+ * and each button colour and template slot, it leaves out. Examples are filled
+ * like the colours, by kind: a product page with only copy examples still gets
+ * the visual ones the General page gives.
+ */
 export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
   const all = rules.all;
   const own = productId ? rules.products[productId] : undefined;
   const transactional = own?.buttonColours?.transactional ?? all.buttonColours?.transactional ?? null;
   const marketing = own?.buttonColours?.marketing ?? all.buttonColours?.marketing ?? null;
+  const examples = (kind: RuleExample["kind"]) => {
+    const mine = (own?.examples ?? []).filter((e) => e.kind === kind);
+    return mine.length ? mine : (all.examples ?? []).filter((e) => e.kind === kind);
+  };
   return {
     naming: own?.naming ?? all.naming,
     footerBlocks: own?.footerBlocks?.length ? own.footerBlocks : (all.footerBlocks ?? []),
     buttonColours: transactional || marketing ? { transactional, marketing } : null,
+    voice: own?.voice ?? all.voice,
+    visualGuidance: own?.visualGuidance ?? all.visualGuidance,
+    examples: [...examples("copy"), ...examples("visual")],
     templateSlots: Object.fromEntries([...(all.templateSlots ?? []), ...(own?.templateSlots ?? [])].map((r) => [r.slot, r.value])),
   };
 }
+
+/** The rule states one campaign is checked with: its product's own, with those for all products filling the rules it leaves unset. */
+export const ruleStatesFor = (rules: TeamRules, productId: string | null | undefined): RuleStates => ({
+  ...rules.ruleStates.all,
+  ...(productId ? rules.ruleStates.products[productId] : undefined),
+});
 
 export const NO_RULES: TeamRules = teamRules.parse({});
 

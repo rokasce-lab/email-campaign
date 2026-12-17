@@ -13,6 +13,7 @@ import { CanvasTemplatesSetting } from "@/components/admin-canvas-templates";
 import { Products } from "@/components/admin-products";
 import { ShellBlocksSetting } from "@/components/admin-shell-blocks";
 import { TeamRulesSetting } from "@/components/admin-team-rules";
+import { RuleStatesSetting } from "@/components/admin-rule-states";
 import type { RulesVersion } from "@/server/actions/rules";
 import { TeamIconUrlsSetting } from "@/components/admin-team-icon-urls";
 import type { TeamRules } from "@/lib/rules/team-rules";
@@ -66,7 +67,7 @@ export function AdminPanels({
     <>
       <TextSetting
         label="Voice charter"
-        note="The first layer of every generation prompt. Written by the copy editor, not distilled by a model."
+        note="The first layer of every generation prompt. Written by the copy editor, not distilled by a model. A product whose knowledge-base page gives a voice uses that instead."
         settingKey="voiceCharter"
         initial={config.voiceCharter}
         rows={12}
@@ -102,7 +103,7 @@ export function AdminPanels({
                 <TeamRulesSetting rules={config.teamRules} versions={config.teamRulesVersions} products={products} confluenceConnected={config.confluenceConnected} />
                 <TextSetting
                   label="Visual rules"
-                  note="What the image AI is told before it plans a visual, from the team's email visuals guide. Saved empty, the guide's rules are used."
+                  note="What the image AI is told before it plans a visual, from the team's email visuals guide. Saved empty, the guide's rules are used. A product whose knowledge-base page gives visual guidance uses that instead."
                   settingKey="visualRules"
                   initial={config.visualRules}
                   rows={14}
@@ -121,6 +122,7 @@ export function AdminPanels({
             label: "Guardrails",
             content: (
               <>
+                <RuleStatesSetting rules={config.teamRules} products={products} />
                 <LimitsForm initial={config.limits} />
                 <LexiconsForm initial={config.lexicons} />
                 <AllowlistForm initial={config.tokenAllowlist} />

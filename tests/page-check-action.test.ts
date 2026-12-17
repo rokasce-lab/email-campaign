@@ -46,7 +46,7 @@ beforeAll(async () => {
   await db.insert(schema.workstreams).values({ name: "NordVPN", slug: "nordvpn" });
   (await import("@/server/rules/extract")).__setRulesExtractorForTests(async () => {
     reads++;
-    return { ok: true, proposal: { naming: null, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, templateSlots: null }, meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 } };
+    return { ok: true, proposal: { naming: null, footerBlocks: ["V-footer-a_LOC"], buttonColours: null }, meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 } };
   });
   m = {
     check: await import("@/server/actions/page-check"),

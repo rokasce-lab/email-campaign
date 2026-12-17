@@ -134,6 +134,13 @@
       "when": 1797429997632,
       "tag": "0018_inbox_test",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797507269893,
+      "tag": "0019_rule_exceptions",
+      "breakpoints": true
     }
   ]
 }

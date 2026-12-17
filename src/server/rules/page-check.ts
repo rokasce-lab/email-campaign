@@ -1,5 +1,6 @@
 import { isReadHeading, NOT_READ, topicOf, type NotReadId } from "@/lib/rules/page-guide";
 import { RULE_SECTIONS, rulesFor, scopeFromTitle, scopeLabel, slotKitsFor, templateSlotProblems, type Product, type RuleOrigin, type RuleSection, type RulesProposal, type TeamRules } from "@/lib/rules/team-rules";
+import { readGuidance } from "./guidance";
 import { pageGaps, pageSections, type PageGap } from "./outline";
 import { covers, NO_SET, sameAsInUse, setOf } from "./reading";
 
@@ -40,12 +41,21 @@ export function pageReport(
 
   // Template slots must fit the template of the product the title names; every template's, for a page for all of them or none known.
   const slotProblems = templateSlotProblems(reading.proposal.templateSlots ?? [], slotKitsFor(scope, products));
+  // The page's own headings and tables say which section a problem with the voice, visual guidance or examples is in; the rest are naming's.
+  const guidance = readGuidance(page.html).problems;
+  const problemsOf = (section: RuleSection) =>
+    section === "naming"
+      ? reading.problems.filter((p) => !guidance.some((g) => g.text === p))
+      : section === "templateSlots"
+        ? slotProblems
+        : guidance.filter((g) => g.section === section).map((g) => g.text);
 
   const rules = RULE_SECTIONS.map((section): RuleCheck => {
-    if (!present.includes(section)) return { section, state: "absent", instead: insteadOf(section, scope, current, products) };
+    const problems = problemsOf(section);
+    if (!present.includes(section))
+      return problems.length ? { section, state: "blocked", problems } : { section, state: "absent", instead: insteadOf(section, scope, current, products) };
     const inUse = savedFromHere(section) || sameAsInUse(own, reading.proposal, section);
-    if (!inUse && section === "naming" && reading.problems.length) return { section, state: "blocked", problems: reading.problems };
-    if (!inUse && section === "templateSlots" && slotProblems.length) return { section, state: "blocked", problems: slotProblems };
+    if (!inUse && problems.length) return { section, state: "blocked", problems };
     return { section, state: inUse ? "inUse" : "waiting", missing: section === "buttonColours" ? missingColour(reading.proposal, current) : null };
   });
 
@@ -71,13 +81,24 @@ function missingColour(p: RulesProposal, current: TeamRules): string | null {
   return kind ? `The page gives no button colour for ${kind} emails.` : null;
 }
 
+/** Where the AI's guidance comes from when no page gives it. */
+const SETTINGS_FALLBACK: Partial<Record<RuleSection, string>> = {
+  voice: "the voice charter in Settings",
+  visualGuidance: "the visual rules in Settings",
+};
+
 /** What campaigns go by when their page says nothing on a section. */
 function insteadOf(section: RuleSection, scope: string | null, current: TeamRules, products: Product[]): string {
   if (!scope) return "";
   const used = rulesFor(current, scope === "all" ? null : scope);
   const has =
-    section === "footerBlocks" ? used.footerBlocks.length > 0 : section === "templateSlots" ? Object.keys(used.templateSlots).length > 0 : used[section] !== null;
+    section === "footerBlocks" || section === "examples"
+      ? used[section].length > 0
+      : section === "templateSlots"
+        ? Object.keys(used.templateSlots).length > 0
+        : used[section] !== null;
   const who = scope === "all" ? "Campaigns" : `${scopeLabel(scope, products)} campaigns`;
+  if (!has && SETTINGS_FALLBACK[section]) return `${who} use ${SETTINGS_FALLBACK[section]}, as no page gives one.`;
   if (!has) return `${who} have no saved rule for this, from any page.`;
   const from = scope !== "all" && covers(setOf(current, scope)).includes(section) ? scope : "all";
   const source = current.sources.find((s) => s.section === section && s.scope === from);

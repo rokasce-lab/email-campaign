@@ -11,7 +11,9 @@
  * text is the failure everybody recognises.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import type { RuleExample } from "@/lib/rules/team-rules";
 import { callCost, gatewayClient } from "@/server/ai/gateway";
+import { exampleLines } from "@/server/ai/guidance";
 
 export const VISUAL_PROMPT_VERSION = "visual@v3";
 
@@ -35,8 +37,10 @@ export type DescribeInput = {
   context?: string[];
   slot: { kind: string; width: number; height: number };
   references: ReferenceImage[];
-  /** The team's visual rules, from the admin setting. */
+  /** The team's visual guidance for the campaign's product, or the visual rules in Settings when no page gives one. */
   visualRules: string;
+  /** Good and not-this visuals, described in words on the product's page. */
+  examples?: RuleExample[];
 };
 
 export type Describer = (input: DescribeInput) => Promise<{
@@ -44,11 +48,18 @@ export type Describer = (input: DescribeInput) => Promise<{
   meta: { model: string; inputTokens: number | null; outputTokens: number | null; costUsdMicros: number | null; latencyMs: number };
 }>;
 
+/** The team's visual examples, as the describer and the description drafter read them; nothing when there are none. */
+export function visualExamplesBlock(examples: RuleExample[] = []): string {
+  return examples.length
+    ? `\n\nThe team's examples of visuals it wants (Good) and does not want (Not this), described in words. Follow the pattern, never copy a scene literally:\n${exampleLines(examples).join("\n")}`
+    : "";
+}
+
 /** The describer's instructions: the team's visual rules first, then how to write for the image model. */
-export function systemPrompt(visualRules: string): string {
+export function systemPrompt(visualRules: string, examples: RuleExample[] = []): string {
   return `You are the art director for NordVPN's retention emails. The retention team's visual rules come first:
 
-${visualRules.trim()}
+${visualRules.trim()}${visualExamplesBlock(examples)}
 
 You write prompts for an image-generation model. The prompt you write is the only thing that model will see.
 
@@ -127,7 +138,7 @@ export function anthropicDescriber(): { ok: true; describe: Describer } | { ok: 
       const response = await client.messages.create({
         model,
         max_tokens: 600,
-        system: systemPrompt(input.visualRules),
+        system: systemPrompt(input.visualRules, input.examples),
         messages: [{ role: "user", content }],
       });
       const text = response.content
@@ -153,6 +164,8 @@ export function anthropicDescriber(): { ok: true; describe: Describer } | { ok: 
 /**
  * Without a vision model, the prompt is still built honestly from what the
  * person wrote: direction, message, the overlay rule, and the reference notes.
+ * The team's examples are left out: this text goes straight to the image
+ * model, which draws what it reads, a "not this" included.
  */
 export function composeWithoutModel(input: DescribeInput): string {
   const parts = [

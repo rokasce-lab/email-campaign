@@ -329,6 +329,38 @@ export const approvals = sqliteTable(
   ],
 );
 
+/**
+ * A person setting a guardrail aside on one campaign, with their reason. An
+ * `override` lets one blocking finding through: it names the rule, the copy
+ * item and the field, and the hash of the field's text it was given for, so an
+ * edit to that field brings the finding back. A `skip` says the rule does not
+ * apply to this campaign at all. Rows are never deleted; a withdrawn one is
+ * stamped, and the event log has both.
+ */
+export const ruleExceptions = sqliteTable(
+  "rule_exceptions",
+  {
+    id: id(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["override", "skip"] }).notNull(),
+    rule: text("rule").notNull(),
+    /** Overrides only: the finding's item and field, and the field's text as a sha256. */
+    contentItemId: text("content_item_id").references(() => contentItems.id, { onDelete: "cascade" }),
+    fieldPath: text("field_path"),
+    fieldHash: text("field_hash"),
+    reason: text("reason").notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    withdrawnAt: integer("withdrawn_at", { mode: "timestamp" }),
+    withdrawnBy: text("withdrawn_by").references(() => users.id),
+  },
+  (t) => [index("rule_exceptions_campaign_idx").on(t.campaignId)],
+);
+
 /* ------------------------------------------------------------------ assets */
 
 export const assets = sqliteTable("assets", {
@@ -780,6 +812,7 @@ export const schema = {
   contentVersions,
   comments,
   approvals,
+  ruleExceptions,
   assets,
   assetVersions,
   templateDefinitions,

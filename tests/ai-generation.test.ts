@@ -502,6 +502,36 @@ describe("AI copy generation", () => {
     expect(charter).toBe("Simplicity is the core principle.");
   });
 
+  it("writes with the product's voice and copy examples from its page, and the voice charter when no page gives one", async () => {
+    const pkg = await packageWith();
+    const [item] = await m.copy.itemsForCampaign(campaignId);
+    const current = item.version!.payload;
+    if (current.channel !== "email") throw new Error("unexpected channel");
+    emailIn(pkg).header = current.header.text;
+    const seen: Array<{ charter: string; examples: unknown }> = [];
+    m.aiSeam.__setProviderForTests(
+      fakeProvider((request) => {
+        seen.push({ charter: request.voiceCharter, examples: request.copyExamples });
+        return okResult(pkg);
+      }) as never,
+    );
+    const { setConfig } = await import("@/server/config");
+    const { NO_RULES } = await import("@/lib/rules/team-rules");
+    const subject = { kind: "copy", topic: "Subject", good: "Your plan ends in 3 days", notThis: "LAST CHANCE", why: "" };
+    const hero = { kind: "visual", topic: "Hero", good: "A calm shield", notThis: "", why: "" };
+    await setConfig("voiceCharter", "Simplicity is the core principle.", ids.retention);
+    await setConfig("teamRules", { all: { voice: "General voice.", examples: [hero] }, products: { [ids.workstream]: { voice: "This product's voice.", examples: [subject] } }, sources: [] }, ids.retention);
+
+    await actAs("retention");
+    expect((await generate()).ok).toBe(true);
+    await setConfig("teamRules", NO_RULES, ids.retention);
+    expect((await generate()).ok).toBe(true);
+    expect(seen).toEqual([
+      { charter: "This product's voice.", examples: [subject] },
+      { charter: "Simplicity is the core principle.", examples: [] },
+    ]);
+  });
+
   it("records progress on the job and hands the copywriter's instruction to the model", async () => {
     let seen: string | undefined;
     const pkg = await packageWith();

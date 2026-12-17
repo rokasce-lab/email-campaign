@@ -10,6 +10,8 @@ import { gateLabel } from "@/server/workflow/gates";
 import { STATE_LABELS, type CampaignState } from "@/server/workflow/states";
 import { PLACEMENT_LABELS, type Placement } from "@/lib/inbox-placement";
 import { roleLabel } from "@/lib/roles";
+import { ruleLabel } from "@/lib/rules/rule-states";
+import { fieldLabel } from "@/lib/field-labels";
 
 type P = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -118,6 +120,12 @@ export function describeEvent(type: string, payload: unknown, actor: string | nu
       return `The AI draft failed${p.detail ? `: ${str(p.detail).slice(0, 160)}` : ""}`;
     case "ai.generation_rejected":
       return "The AI draft was rejected because it changed a field a person had locked";
+    case "rule.overridden":
+      return `${who} overrode “${ruleLabel(str(p.rule))}”${p.fieldPath ? ` on ${fieldLabel(str(p.fieldPath)).toLowerCase()}` : ""}: ${str(p.reason)}`;
+    case "rule.skipped":
+      return `${who} set “${ruleLabel(str(p.rule))}” as not applying to this campaign: ${str(p.reason)}`;
+    case "rule.exception_withdrawn":
+      return `${who} withdrew the ${p.kind === "skip" ? "skip" : "override"} of “${ruleLabel(str(p.rule))}”`;
     case "settings.updated":
       return `${who} changed the ${str(p.key)} setting`;
     case "example.promoted":

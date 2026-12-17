@@ -19,6 +19,7 @@ import {
   templateSlotProblems,
   type TeamRules,
 } from "@/lib/rules/team-rules";
+import { isGuardrailRule, RULE_STATE_LABELS, RULE_STATES, ruleLabel, type RuleState } from "@/lib/rules/rule-states";
 import { desc, eq } from "drizzle-orm";
 import { requireRole } from "@/server/auth";
 import { db } from "@/server/db";
@@ -30,8 +31,9 @@ import { pageFromConfluence, pageFromPdf } from "@/server/rules/sources";
 import { logEvent } from "@/server/workflow/engine";
 
 /**
- * Importing the team's rules: a page is read by the AI into a proposal, an
- * admin reviews it beside what the app has, and only a saved proposal changes
+ * Importing the team's rules: a page is read into a proposal (by the AI, and
+ * for the voice, visual guidance and examples from its headings and tables),
+ * an admin reviews it beside what the app has, and only a saved proposal changes
  * anything. A page replaces only the sections it covers, for the products it
  * is for: its title names them ("Knowledge base (Pass)") and the admin confirms.
  */
@@ -72,7 +74,7 @@ const withSet = (rules: TeamRules, scope: RuleScope, set: RuleSet): TeamRules =>
   scope === "all" ? { ...rules, all: set } : { ...rules, products: { ...rules.products, [scope]: set } };
 
 /** The rules themselves: where they came from and when is not a change. */
-const ruleContent = (rules: TeamRules): string => ruleContentOf({ all: rules.all, products: rules.products });
+const ruleContent = (rules: TeamRules): string => ruleContentOf({ all: rules.all, products: rules.products, ruleStates: rules.ruleStates });
 
 export type RulesSaved = { ok: true; version: number | null } | { ok: false; error: string };
 
@@ -141,6 +143,9 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
         naming: covered.includes("naming") && proposal.naming ? withOptionalFrom(proposal.naming, had.naming) : had.naming,
         footerBlocks: covered.includes("footerBlocks") ? proposal.footerBlocks : had.footerBlocks,
         buttonColours: covered.includes("buttonColours") ? proposal.buttonColours : had.buttonColours,
+        voice: covered.includes("voice") ? proposal.voice : had.voice,
+        visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
+        examples: covered.includes("examples") ? proposal.examples : had.examples,
         templateSlots: covered.includes("templateSlots") ? proposal.templateSlots : had.templateSlots,
       }),
       sources: [
@@ -185,6 +190,46 @@ export async function saveNamingOptional(input: unknown): Promise<RulesSaved> {
   if ("error" in written) return { ok: false, error: written.error };
   const { version } = written;
   await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", sections: ["naming"], scope, optional, version } });
+  revalidatePath("/admin");
+  return { ok: true, version };
+}
+
+const statesInput = z.object({ scope: z.string().min(1), states: z.record(z.string(), z.enum(RULE_STATES)) });
+
+/**
+ * Sets the guardrail rule states for one scope, as a whole: a rule left out
+ * goes back to what all products say, or to its default. Any rule may take any
+ * state; a blocking finding can still be overridden on a campaign, so no
+ * state set here stops a campaign for good. Applies to copy saved or
+ * re-checked from now on.
+ */
+export async function saveRuleStates(input: unknown): Promise<RulesSaved> {
+  const user = await requireRole("admin");
+  const parsed = statesInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Those rule states are not in the expected form. Reload the page and try again." };
+  const { scope, states } = parsed.data;
+  const unknown = Object.keys(states).filter((id) => !isGuardrailRule(id));
+  if (unknown.length) return { ok: false, error: `The app has no rule ${unknown.join(", ")}. Reload the page and try again.` };
+  if (!(await knownScope(scope))) return { ok: false, error: "That product is no longer in the list. Reload the page and choose again." };
+
+  const current = (await getConfig()).teamRules;
+  const had = (scope === "all" ? current.ruleStates.all : current.ruleStates.products[scope]) ?? {};
+  const changes = [...new Set([...Object.keys(had), ...Object.keys(states)])]
+    .filter((rule) => had[rule] !== states[rule])
+    .map((rule) => ({ rule, from: had[rule] ?? null, to: states[rule] ?? null }));
+  if (changes.length === 0) return { ok: true, version: null };
+  const summary = `Rule states for ${scopeLabel(scope, await products())}: ${changes
+    .map((c) => `${ruleLabel(c.rule)} ${c.to ? RULE_STATE_LABELS[c.to].toLowerCase() : scope === "all" ? "back to its default" : "as for all products"}`)
+    .join("; ")}.`;
+  const written = writeRules(user.id, summary, (rules) => {
+    if (scope === "all") return { ...rules, ruleStates: { ...rules.ruleStates, all: states } };
+    // A product with no states of its own is left out, as a product with no imported rules is.
+    const others = Object.fromEntries(Object.entries(rules.ruleStates.products).filter(([id]) => id !== scope));
+    return { ...rules, ruleStates: { ...rules.ruleStates, products: Object.keys(states).length ? { ...others, [scope]: states } : others } };
+  });
+  if ("error" in written) return { ok: false, error: written.error };
+  const { version } = written;
+  await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", ruleStates: changes, scope, version } });
   revalidatePath("/admin");
   return { ok: true, version };
 }
@@ -295,7 +340,8 @@ export async function checkAllRulePages(): Promise<{ ok: true; pages: PageCheck[
     }
     const scope = scopeFromTitle(page.title, known);
     const inUse = scope ? setOf(current, scope) : null;
-    const same = inUse && covers(proposal.proposal).every((s) => sameAsInUse(inUse, proposal.proposal, s));
+    // A page with something to fix is never settled, or its problems would not be shown again.
+    const same = inUse && proposal.problems.length === 0 && covers(proposal.proposal).every((s) => sameAsInUse(inUse, proposal.proposal, s));
     if (same) {
       await recordPageCheck(page.id, page);
       pages.push({ ...page, status: "same" });

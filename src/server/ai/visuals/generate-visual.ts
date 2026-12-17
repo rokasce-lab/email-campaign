@@ -39,6 +39,7 @@ import type { AssetSpec } from "@/lib/schemas/types";
 import { imageProvider } from "./provider";
 import { composeWithoutModel, currentDescriber, VISUAL_PROMPT_VERSION, type DescribeInput, type ReferenceImage } from "./describe-references";
 import { getConfig } from "@/server/config";
+import { guidanceFor } from "@/server/ai/guidance";
 import { directionFromDetails } from "./draft-description";
 
 export type GenerateVisualArgs = {
@@ -91,13 +92,14 @@ export async function generateVisual(args: GenerateVisualArgs): Promise<Generate
   // A modal or content card image is drawn from its own Step 2 section; every other slot is the email's.
   const step2 = briefVersion?.spec ? visualBrief(briefVersion.spec, appImageChannelOf(asset.kind) ?? "email") : null;
   const copyContext = await approvedCopyContext(asset.campaignId);
-  const { visualRules } = await getConfig();
+  // The product's own visual guidance and examples, or the rules in Settings when no page gives them.
+  const { visualRules, visualExamples } = guidanceFor(await getConfig(), campaign.workstreamId);
   const typed = args.direction.trim() || step2?.description || brief?.visualDirection?.trim() || "";
   // Nobody has to write a prompt: an empty description is drafted from the details.
   const direction =
     typed ||
     (briefVersion?.spec
-      ? await directionFromDetails({ spec: briefVersion.spec, requirement: step2?.requirement ?? "", visualRules }, provider.usesPrompt)
+      ? await directionFromDetails({ spec: briefVersion.spec, requirement: step2?.requirement ?? "", visualRules, examples: visualExamples }, provider.usesPrompt)
       : "");
   const requirement = step2?.requirement || null;
   const context = step2?.context ?? [];
@@ -108,7 +110,7 @@ export async function generateVisual(args: GenerateVisualArgs): Promise<Generate
   // References the person chose, as bytes, from the references folder.
   const references = await loadReferences(asset.campaignId, args.referenceAssetIds);
   const slot = { kind: asset.kind, ...target };
-  const input: DescribeInput = { direction, copyOnVisual, message, requirement, context, slot, references, visualRules };
+  const input: DescribeInput = { direction, copyOnVisual, message, requirement, context, slot, references, visualRules, examples: visualExamples };
 
   // 1. Prompt. A model describes the references when one is available; the
   //    placeholder path composes from text alone.
@@ -188,6 +190,7 @@ export async function generateVisual(args: GenerateVisualArgs): Promise<Generate
           assetId: asset.id,
           slot,
           visualRules,
+          visualExamples,
           direction,
           directionDrafted: !typed && Boolean(direction),
           requirement,

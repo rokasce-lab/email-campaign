@@ -89,7 +89,7 @@ beforeAll(async () => {
   // The AI reads nothing from these pages: the slots come from the table alone.
   (await import("@/server/rules/extract")).__setRulesExtractorForTests(async () => ({
     ok: true,
-    proposal: { naming: null, footerBlocks: null, buttonColours: null, templateSlots: null },
+    proposal: { naming: null, footerBlocks: null, buttonColours: null },
     meta: { model: "fake", costUsdMicros: 0, latencyMs: 1 },
   }));
 });

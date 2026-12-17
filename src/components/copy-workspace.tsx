@@ -56,6 +56,7 @@ export function CopyWorkspace({
   ai,
   versions,
   canEditBrief = false,
+  canSetAside = false,
   deal,
   inReview = false,
   initialGeneration = null,
@@ -76,6 +77,8 @@ export function CopyWorkspace({
   versions: Array<VersionRow & { contentItemId: string }>;
   /** Retention and admins may add a value to the fact sheet from a finding. */
   canEditBrief?: boolean;
+  /** The viewer may move the campaign on, and so may override a finding or skip its rule. */
+  canSetAside?: boolean;
   /** The spec's Deal, which decides what a finding can add to the fact sheet; null without a spec. */
   deal: CampaignSpec["details"]["deal"] | null;
   /** The campaign is at Copywriter review. */
@@ -357,6 +360,7 @@ export function CopyWorkspace({
               panelBeside={selected.channel === "email"}
               onDirtyChange={setDirty}
               canEditBrief={canEditBrief}
+              canSetAside={canSetAside}
               deal={deal}
               inReview={inReview}
               generating={generating}
