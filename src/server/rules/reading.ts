@@ -9,6 +9,7 @@ import {
   type TeamRules,
 } from "@/lib/rules/team-rules";
 import { rulesExtractor } from "./extract";
+import { NO_GUIDANCE, readGuidance } from "./guidance";
 import type { RulePage } from "./sources";
 
 export type RuleImport =
@@ -23,28 +24,34 @@ export type RuleImport =
     }
   | { ok: false; error: string; noRules?: true };
 
-/** What the AI reads from a page, checked but not saved. */
+/** What the AI, and for a Confluence page the page's own headings and tables, give, checked but not saved. */
 export async function propose(page: RulePage): Promise<RuleImport> {
   const read = await rulesExtractor()(page);
   if (!read.ok) return { ok: false, error: read.error };
-  const p = read.proposal;
-  if (covers(p).length === 0)
-    return { ok: false, noRules: true, error: `"${page.title}" holds none of the rules the app checks: naming, footer blocks or button colours.` };
+  const guidance = page.content.type === "html" ? readGuidance(page.content.html) : NO_GUIDANCE;
+  const p: RulesProposal = { ...NO_SET, ...read.proposal, ...guidance.found };
+  // A page whose only examples are all refused has something to fix, not nothing to read.
+  if (covers(p).length === 0 && guidance.problems.length === 0)
+    return {
+      ok: false,
+      noRules: true,
+      error: `"${page.title}" holds none of the rules the app reads: naming, footer blocks, button colours, copy voice, visual guidance or examples.`,
+    };
   return {
     ok: true,
     title: page.title,
     origin: page.origin,
     proposal: p,
-    problems: p.naming ? namingProblems(p.naming) : [],
+    problems: [...(p.naming ? namingProblems(p.naming) : []), ...guidance.problems.map((g) => g.text)],
     costUsdMicros: read.meta.costUsdMicros,
   };
 }
 
 /** The sections a page states something for. */
 export const covers = (p: RulesProposal): RuleSection[] =>
-  RULE_SECTIONS.filter((s) => (s === "footerBlocks" ? Boolean(p.footerBlocks?.length) : p[s] !== null));
+  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "examples" ? Boolean(p[s]?.length) : p[s] !== null));
 
-export const NO_SET: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null };
+export const NO_SET: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null };
 export const setOf = (rules: TeamRules, scope: RuleScope): RulesProposal => (scope === "all" ? rules.all : (rules.products[scope] ?? NO_SET));
 
 /** A value in a stable key order, for comparing rules. */

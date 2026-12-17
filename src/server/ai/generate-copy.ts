@@ -43,6 +43,7 @@ import { expectedCells, itemLabel } from "@/server/copy/expected-cells";
 import { generationClosed } from "@/server/workflow/rights";
 import { positionOf } from "@/server/workflow/states";
 import { selectExemplars } from "./exemplars";
+import { guidanceFor } from "./guidance";
 import { itemsForScope, scopeTouchpointKeys, type GenerationScope } from "./scope";
 import { archive, latestGenerationId } from "./generation-archive";
 import { runChunks } from "./run-chunks";
@@ -125,6 +126,7 @@ export async function generateCopy(args: {
     return { ok: false, reason: "error", detail: "Create the content items from the brief first." };
 
   const config = await getConfig();
+  const guidance = guidanceFor(config, campaign.workstreamId);
   const locks = await lockedFieldsFor(items);
   const field = args.scope.kind === "field" ? fieldRun(brief, items, locks.previousByCell, args.scope) : null;
   if (field && !field.ok) return { ok: false, reason: "error", detail: field.detail };
@@ -136,7 +138,8 @@ export async function generateCopy(args: {
   );
   const request: GenerateRequest = {
     brief,
-    voiceCharter: config.voiceCharter,
+    voiceCharter: guidance.voiceCharter,
+    copyExamples: guidance.copyExamples,
     limits: config.limits,
     bannedClaims: config.lexicons.banned,
     exemplars: await selectExemplars(db, { workstreamId: campaign.workstreamId, brief }),

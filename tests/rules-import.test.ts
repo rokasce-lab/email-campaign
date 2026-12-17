@@ -4,6 +4,7 @@ import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { parseTeamRules, rulesFor, type RulesProposal } from "@/lib/rules/team-rules";
+import type { AiReading } from "@/server/rules/extract";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-rules-"));
 process.env.DATA_DIR = dir;
@@ -56,11 +57,13 @@ const NAMING: RulesProposal["naming"] = {
   ],
   examples: ["V-Retention-2y64-Main"],
 };
-const reads: Record<string, RulesProposal> = {
+const reads: Record<string, AiReading> = {
   "RET-Braze template naming rules-011226-112054.pdf": { naming: NAMING, footerBlocks: null, buttonColours: null },
   "RET-Knowledge base (General)-011226-111640.pdf": { naming: null, footerBlocks: ["V-footer-a_LOC", "V-footer-b_LOC"], buttonColours: null },
   "Unrelated.pdf": { naming: null, footerBlocks: null, buttonColours: null },
   "Broken naming.pdf": { naming: { ...NAMING!, examples: ["NotAName"] }, footerBlocks: null, buttonColours: null },
+  // An answer with more than the AI is asked for: the voice is the page's own words, never the AI's.
+  "Voice by the AI.pdf": { naming: null, footerBlocks: ["V-footer-c_LOC"], buttonColours: null, voice: "Written by the AI." } as AiReading,
 };
 
 beforeAll(async () => {
@@ -122,6 +125,12 @@ describe("importing the team's rules", () => {
     expect(broken).toMatchObject({ ok: true, problems: ['The page\'s own example "NotAName" does not follow these parts.'] });
     expect(await m.rules.saveTeamRules({ ...broken, scope: "all" })).toMatchObject({ ok: false });
     expect((await m.rules.readTeamRules()).all.naming).toEqual(NAMING);
+  });
+
+  it("takes no voice, visual guidance or examples from a PDF, or from the AI", async () => {
+    await actAs("admin");
+    const read = await m.rules.proposeRulesFromPdf(pdf("Voice by the AI.pdf"));
+    expect(read).toMatchObject({ ok: true, problems: [], proposal: { footerBlocks: ["V-footer-c_LOC"], voice: null, visualGuidance: null, examples: null } });
   });
 
   it("signs off details whose campaign name breaks the saved naming rules, and holds it for a name with spaces", async () => {
@@ -195,8 +204,8 @@ describe("importing the team's rules", () => {
       },
       products,
     )!;
-    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null });
-    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours } });
+    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, voice: null, visualGuidance: null, examples: null });
+    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours, voice: null, visualGuidance: null, examples: null } });
     expect(flat.sources.map((s) => s.scope)).toEqual(["all", "p-vpn", "all"]);
 
     const bySender = parseTeamRules(
@@ -230,7 +239,7 @@ describe("importing the team's rules", () => {
     };
     const rules = parseTeamRules(stored, [{ id: "p-pass", name: "NordPass", slug: "nordpass" }])!;
     expect(rules).not.toBeNull();
-    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button });
+    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button, voice: null, visualGuidance: null, examples: [] });
     expect(rules.sources.map((s) => s.section)).toEqual(["buttonColours"]);
   });
 

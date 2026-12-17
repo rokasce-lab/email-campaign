@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { RULE_GUIDES } from "@/lib/rules/page-guide";
+import { isReadHeading, RULE_GUIDES } from "@/lib/rules/page-guide";
 import { namingProblems, RULE_SECTIONS, rulesProposal, teamRules, type RulesProposal } from "@/lib/rules/team-rules";
 import { pageGaps, pageSections } from "@/server/rules/outline";
 import { pageReport } from "@/server/rules/page-check";
+import { readGuidance } from "@/server/rules/guidance";
 
 const VPN = { id: "vpn", name: "NordVPN", slug: "nordvpn" };
 const PASS = { id: "pass", name: "NordPass", slug: "nordpass" };
-const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null };
+const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null };
 const origin = { kind: "confluence" as const, pageId: "1", version: 2 };
 const read = (p: Partial<RulesProposal>, problems: string[] = []) => ({ proposal: { ...NONE, ...p }, problems });
 
@@ -22,6 +23,26 @@ describe("the guide's examples", () => {
     }
     for (const block of rules.footerBlocks ?? []) expect(text).toContain(block);
     for (const colour of Object.values(rules.buttonColours ?? {})) expect(text).toContain(colour);
+  });
+
+  /** The example as a page: a heading the app reads, a list item, a table row, or a paragraph. */
+  const asPage = (lines: string[]) =>
+    lines
+      .map((line) => {
+        if (isReadHeading(line)) return `<h2>${line}</h2>`;
+        if (line.startsWith("- ")) return `<ul><li><p>${line.slice(2)}</p></li></ul>`;
+        if (line.includes(" | ")) return `<tr>${line.split(/\s*\|\s*/).map((c) => `<td><p>${c}</p></td>`).join("")}</tr>`;
+        return `<p>${line}</p>`;
+      })
+      .join("")
+      .replace(/(<tr>.*?<\/tr>)(?!<tr>)/g, "$1</tbody></table>")
+      .replace(/(?<!<\/tr>)<tr>/g, "<table><tbody><tr>");
+
+  it.each(["voice", "visualGuidance", "examples"] as const)("%s: reads from the page exactly as the guide says", (section) => {
+    const { reads, example } = RULE_GUIDES[section];
+    const { found, problems } = readGuidance(asPage(example));
+    expect(problems).toEqual([]);
+    expect(found[section]).toEqual(reads[section]);
   });
 });
 
@@ -109,10 +130,19 @@ describe("a page's report", () => {
     expect(rule(report, "naming")).toMatchObject({ state: "blocked", problems: ["The page gives no example name to check these rules against."] });
   });
 
+  it("tells the page's writer what is wrong with its examples, and where the AI's voice comes from without one", () => {
+    const html = `<h2>Copy examples</h2><table><tbody><tr><th>Topic</th><th>Good</th></tr><tr><td>Subject</td><td></td></tr></tbody></table>`;
+    const naming = RULE_GUIDES.naming.reads.naming!;
+    const report = pageReport({ title: "Knowledge base (VPN)", html, origin }, read({ naming }, ['In the examples table under "Copy examples", "Subject" has no good example.']), current, [VPN]);
+    expect(rule(report, "examples")).toEqual({ section: "examples", state: "blocked", problems: ['In the examples table under "Copy examples", "Subject" has no good example.'] });
+    expect(rule(report, "naming"), "a problem with the examples is not the naming rules'").toMatchObject({ state: "waiting" });
+    expect(rule(report, "voice")).toMatchObject({ state: "absent", instead: "NordVPN campaigns use the voice charter in Settings, as no page gives one." });
+    expect(rule(report, "visualGuidance")).toMatchObject({ state: "absent", instead: "NordVPN campaigns use the visual rules in Settings, as no page gives one." });
+  });
+
   it("lists the headings the app does not read, but not the ones it does", () => {
     const html = "<h2>Copy rules</h2><p>Short sentences.</p><h2>Footers</h2><p>V-footer-a_LOC</p><h2>Colors</h2><p>Blue</p><h2>Spacing</h2><p>32px</p><h2>Invoice emails</h2><p>Monthly.</p><h2>Notes / disclaimers</h2><p>Terms apply.</p>";
     expect(pageReport({ title: "General", html, origin }, read(footers), current, []).notRead).toEqual([
-      { id: "copy", headings: ["Copy rules"] },
       { id: "notes", headings: ["Notes / disclaimers"] },
       { id: "layout", headings: ["Spacing"] },
     ]);

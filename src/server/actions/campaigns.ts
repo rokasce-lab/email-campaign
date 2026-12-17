@@ -28,6 +28,7 @@ import { STATE_LABELS, TERMINAL_STATES, type CampaignState } from "@/server/work
 import { logEvent, transition, TransitionError } from "@/server/workflow/engine";
 import { addApprovedExamples } from "@/server/examples/promote";
 import { getConfig } from "@/server/config";
+import { guidanceFor } from "@/server/ai/guidance";
 import type { Blocker, Move } from "@/server/workflow/transitions";
 import { campaignDetails, campaignSpec, blankSpec, type CampaignSpec } from "@/lib/spec/schema";
 import { detailsGaps, type Gap } from "@/lib/spec/rules";
@@ -203,8 +204,8 @@ export async function draftVisualDescription(campaignId: string, requirement: un
   const spec = await currentSpec(campaignId);
   if (!spec) return { ok: false, reason: "This campaign was started on the older brief form, which has no visuals form." };
   const picked = choiceValue.safeParse(requirement);
-  const { visualRules } = await getConfig();
-  return draftDescription({ spec, requirement: picked.success ? choiceText(picked.data) : "", visualRules });
+  const { visualRules, visualExamples } = guidanceFor(await getConfig(), (await getCampaign(campaignId))?.workstreamId);
+  return draftDescription({ spec, requirement: picked.success ? choiceText(picked.data) : "", visualRules, examples: visualExamples });
 }
 
 /**

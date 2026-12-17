@@ -17,6 +17,23 @@ export function SectionBody({ section, value }: { section: RuleSection; value: R
       </div>
     );
   }
+  if (section === "voice" || section === "visualGuidance")
+    return <p className="whitespace-pre-wrap break-words bodyXs">{value as string}</p>;
+  if (section === "examples")
+    return (
+      <ul className="space-y-2 bodyXs">
+        {(value as NonNullable<RulesProposal["examples"]>).map((e, i) => (
+          <li key={`${i}-${e.topic}`} className="space-y-0.5">
+            <p>
+              <span className="font-medium">{e.topic}</span> <span className="text-tertiary">({e.kind === "visual" ? "visual" : "copy"})</span>
+            </p>
+            <p>Good: {e.good}</p>
+            {e.notThis && <p>Not this: {e.notThis}</p>}
+            {e.why && <p className="text-tertiary">Why: {e.why}</p>}
+          </li>
+        ))}
+      </ul>
+    );
   if (section === "footerBlocks")
     return (
       <ul className="font-mono bodyXs">

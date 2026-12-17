@@ -66,7 +66,7 @@ export function AdminPanels({
     <>
       <TextSetting
         label="Voice charter"
-        note="The first layer of every generation prompt. Written by the copy editor, not distilled by a model."
+        note="The first layer of every generation prompt. Written by the copy editor, not distilled by a model. A product whose knowledge-base page gives a voice uses that instead."
         settingKey="voiceCharter"
         initial={config.voiceCharter}
         rows={12}
@@ -102,7 +102,7 @@ export function AdminPanels({
                 <TeamRulesSetting rules={config.teamRules} versions={config.teamRulesVersions} products={products} confluenceConnected={config.confluenceConnected} />
                 <TextSetting
                   label="Visual rules"
-                  note="What the image AI is told before it plans a visual, from the team's email visuals guide. Saved empty, the guide's rules are used."
+                  note="What the image AI is told before it plans a visual, from the team's email visuals guide. Saved empty, the guide's rules are used. A product whose knowledge-base page gives visual guidance uses that instead."
                   settingKey="visualRules"
                   initial={config.visualRules}
                   rows={14}
