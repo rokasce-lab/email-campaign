@@ -1,13 +1,16 @@
 import { z } from "zod";
 import { KIT_INFO, slotTakes, TEMPLATE_KITS, templateKitOf, type TemplateKitId } from "@/lib/template-kits";
 import { teamRuleStates, type RuleStates } from "./rule-states";
+import { listEntries, pageLimits, teamChecks, type PageLimits, type TeamCheck } from "./team-checks";
 
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
  * Confluence later) and kept as data the app checks against. Each section is
  * replaced as a whole when a page that covers it is imported. The voice, the
  * visual guidance and the examples are not checked: they are what the copy and
- * image AI are shown, in place of the texts in Settings.
+ * image AI are shown, in place of the texts in Settings. The phrase lists, the
+ * links, the checks and the limits are what the guardrails check copy against
+ * (lib/rules/team-checks.ts), in place of the lists and limits in Settings.
  *
  * A naming part has a kind from a fixed list rather than a free pattern: the
  * page says what a part is ("Year and Q - 25Q2"), the app owns how that is
@@ -75,7 +78,21 @@ export type RuleExample = z.infer<typeof ruleExample>;
 export const templateSlotRow = z.object({ slot: z.string(), value: z.string() });
 export type TemplateSlotRow = z.infer<typeof templateSlotRow>;
 
-export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours", "voice", "visualGuidance", "examples", "templateSlots"] as const;
+export const RULE_SECTIONS = [
+  "naming",
+  "footerBlocks",
+  "buttonColours",
+  "voice",
+  "visualGuidance",
+  "examples",
+  "templateSlots",
+  "bannedPhrases",
+  "warningPhrases",
+  "allowedLinks",
+  "disclaimerWording",
+  "checks",
+  "limits",
+] as const;
 export type RuleSection = (typeof RULE_SECTIONS)[number];
 
 export const SECTION_LABELS: Record<RuleSection, string> = {
@@ -86,6 +103,12 @@ export const SECTION_LABELS: Record<RuleSection, string> = {
   visualGuidance: "Visual guidance",
   examples: "Good and not-this examples",
   templateSlots: "Template slots",
+  bannedPhrases: "Banned phrases",
+  warningPhrases: "Warning phrases",
+  allowedLinks: "Allowed links",
+  disclaimerWording: "Disclaimer wording",
+  checks: "Team checks",
+  limits: "Limits",
 };
 
 /** A product as the new-campaign picker lists it: a row of the workstreams table, with its email template where known. */
@@ -151,8 +174,23 @@ export const rulesProposal = z.object({
   examples: z.array(ruleExample).max(EXAMPLES_MAX).nullable().default(null),
   /** Read from a table, never by the AI, so only a Confluence page gives them. */
   templateSlots: z.array(templateSlotRow).nullable().default(null),
+  bannedPhrases: listEntries.nullable().default(null),
+  warningPhrases: listEntries.nullable().default(null),
+  /** Each an https address, or a site such as nordvpn.com, as written on the page. */
+  allowedLinks: listEntries.nullable().default(null),
+  disclaimerWording: listEntries.nullable().default(null),
+  checks: teamChecks.nullable().default(null),
+  limits: pageLimits.nullable().default(null),
 });
 export type RulesProposal = z.infer<typeof rulesProposal>;
+
+/** Whether a set of rules states something for a section: a list with nothing in it states nothing. */
+export const sectionHeld = (set: RulesProposal, section: RuleSection): boolean => {
+  const value = set[section];
+  if (Array.isArray(value)) return value.length > 0;
+  if (section === "limits") return Object.keys(value ?? {}).length > 0;
+  return value !== null;
+};
 
 export const teamRules = z.object({
   all: rulesProposal.prefault({}),
@@ -223,19 +261,30 @@ export type ProductRules = {
   visualGuidance: string | null;
   examples: RuleExample[];
   templateSlots: TemplateSlotValues;
+  /** null for each list no page gives: the guardrails then use what Settings has. */
+  bannedPhrases: string[] | null;
+  warningPhrases: string[] | null;
+  allowedLinks: string[] | null;
+  disclaimerWording: string[] | null;
+  checks: TeamCheck[];
+  limits: PageLimits | null;
 };
 
 /**
  * A product's own rules, with the rules for all products filling each section,
  * and each button colour and template slot, it leaves out. Examples are filled
  * like the colours, by kind: a product page with only copy examples still gets
- * the visual ones the General page gives.
+ * the visual ones the General page gives. Each list is the product's own when
+ * its page gives one, or else the General page's. Checks are filled by rule, so
+ * a product page can change one of the General page's checks by giving it the
+ * same name, and limits one by one.
  */
 export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
   const all = rules.all;
   const own = productId ? rules.products[productId] : undefined;
   const transactional = own?.buttonColours?.transactional ?? all.buttonColours?.transactional ?? null;
   const marketing = own?.buttonColours?.marketing ?? all.buttonColours?.marketing ?? null;
+  const limits: PageLimits = { ...all.limits, ...own?.limits };
   const examples = (kind: RuleExample["kind"]) => {
     const mine = (own?.examples ?? []).filter((e) => e.kind === kind);
     return mine.length ? mine : (all.examples ?? []).filter((e) => e.kind === kind);
@@ -248,8 +297,16 @@ export function rulesFor(rules: TeamRules, productId: string | null | undefined)
     visualGuidance: own?.visualGuidance ?? all.visualGuidance,
     examples: [...examples("copy"), ...examples("visual")],
     templateSlots: Object.fromEntries([...(all.templateSlots ?? []), ...(own?.templateSlots ?? [])].map((r) => [r.slot, r.value])),
+    bannedPhrases: list(own?.bannedPhrases, all.bannedPhrases),
+    warningPhrases: list(own?.warningPhrases, all.warningPhrases),
+    allowedLinks: list(own?.allowedLinks, all.allowedLinks),
+    disclaimerWording: list(own?.disclaimerWording, all.disclaimerWording),
+    checks: [...(own?.checks ?? []), ...(all.checks ?? []).filter((c) => !own?.checks?.some((o) => o.id === c.id))],
+    limits: Object.keys(limits).length ? limits : null,
   };
 }
+
+const list = (own: string[] | null | undefined, all: string[] | null): string[] | null => (own?.length ? own : all?.length ? all : null);
 
 /** The rule states one campaign is checked with: its product's own, with those for all products filling the rules it leaves unset. */
 export const ruleStatesFor = (rules: TeamRules, productId: string | null | undefined): RuleStates => ({

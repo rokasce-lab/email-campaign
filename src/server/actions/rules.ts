@@ -20,7 +20,8 @@ import {
   templateSlotProblems,
   type TeamRules,
 } from "@/lib/rules/team-rules";
-import { isGuardrailRule, RULE_STATE_LABELS, RULE_STATES, ruleLabel, type RuleState, type RuleStates } from "@/lib/rules/rule-states";
+import { isGuardrailRule, isTeamRuleId, RULE_STATE_LABELS, RULE_STATES, ruleLabel, type RuleState, type RuleStates } from "@/lib/rules/rule-states";
+import { checkExampleProblems } from "@/lib/rules/team-checks";
 import { desc, eq } from "drizzle-orm";
 import { requireRole } from "@/server/auth";
 import { db } from "@/server/db";
@@ -28,13 +29,15 @@ import { settings, teamRulesVersions, users, workstreams } from "@/server/db/sch
 import { getConfig } from "@/server/config";
 import { confluenceConfig, listKnowledgePages } from "@/server/knowledge/confluence";
 import { covers, propose, ruleContentOf, type RuleImport, sameAsInUse, setOf, withOptionalFrom } from "@/server/rules/reading";
+import { allowedLink } from "@/server/rules/check-tables";
 import { pageFromConfluence, pageFromPdf } from "@/server/rules/sources";
 import { rulesImpact, type RulesImpact } from "@/server/rules/impact";
 import { logEvent } from "@/server/workflow/engine";
 
 /**
  * Importing the team's rules: a page is read into a proposal (by the AI, and
- * for the voice, visual guidance and examples from its headings and tables),
+ * for the voice, visual guidance, examples, lists, checks and limits from its
+ * headings and tables),
  * an admin reviews it beside what the app has, and only a saved proposal changes
  * anything. A page replaces only the sections it covers, for the products it
  * is for: its title names them ("Knowledge base (Pass)") and the admin confirms.
@@ -135,6 +138,12 @@ function withProposal(current: TeamRules, scope: RuleScope, proposal: RuleSet, s
       visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
       examples: covered.includes("examples") ? proposal.examples : had.examples,
       templateSlots: covered.includes("templateSlots") ? proposal.templateSlots : had.templateSlots,
+      bannedPhrases: covered.includes("bannedPhrases") ? proposal.bannedPhrases : had.bannedPhrases,
+      warningPhrases: covered.includes("warningPhrases") ? proposal.warningPhrases : had.warningPhrases,
+      allowedLinks: covered.includes("allowedLinks") ? proposal.allowedLinks : had.allowedLinks,
+      disclaimerWording: covered.includes("disclaimerWording") ? proposal.disclaimerWording : had.disclaimerWording,
+      checks: covered.includes("checks") ? proposal.checks : had.checks,
+      limits: covered.includes("limits") ? proposal.limits : had.limits,
     }),
     sources: [
       ...current.sources.filter((s) => s.scope !== scope || !covered.includes(s.section)),
@@ -149,7 +158,15 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
   const parsed = saveInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "The proposal is not in the rules format. Read the page again." };
   const { title, origin, proposal, scope } = parsed.data;
-  const problems = proposal.naming ? namingProblems(proposal.naming) : [];
+  // The page was checked when it was read; what arrives here is checked again, as it is what gets saved.
+  const problems = [
+    ...(proposal.naming ? namingProblems(proposal.naming) : []),
+    ...(proposal.checks ?? []).flatMap(checkExampleProblems),
+    ...(proposal.allowedLinks ?? []).flatMap((link) => {
+      const read = allowedLink(link);
+      return "problem" in read ? [read.problem] : [];
+    }),
+  ];
   if (problems.length) return { ok: false, error: problems.join(" ") };
 
   if (!(await knownScope(scope))) return { ok: false, error: "That product is no longer in the list. Reload the page and choose again." };
@@ -215,19 +232,22 @@ const statesInput = z.object({ scope: z.string().min(1), states: z.record(z.stri
  * goes back to what all products say, or to its default. Any rule may take any
  * state; a blocking finding can still be overridden on a campaign, so no
  * state set here stops a campaign for good. Applies to copy saved or
- * re-checked from now on.
+ * re-checked from now on. A team check is one of the rules, by its id, once
+ * a page gives it.
  */
 export async function saveRuleStates(input: unknown): Promise<RulesSaved> {
   const user = await requireRole("admin");
   const parsed = statesInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Those rule states are not in the expected form. Reload the page and try again." };
   const { scope, states } = parsed.data;
-  const unknown = Object.keys(states).filter((id) => !isGuardrailRule(id));
+  const current = (await getConfig()).teamRules;
+  const had = (scope === "all" ? current.ruleStates.all : current.ruleStates.products[scope]) ?? {};
+  // A state kept for a check no page lists now is sent back as it was, and stays.
+  const teamChecks = new Set([current.all, ...Object.values(current.products)].flatMap((set) => (set.checks ?? []).map((c) => c.id)));
+  const unknown = Object.keys(states).filter((id) => !isGuardrailRule(id) && !teamChecks.has(id) && !(isTeamRuleId(id) && had[id] === states[id]));
   if (unknown.length) return { ok: false, error: `The app has no rule ${unknown.join(", ")}. Reload the page and try again.` };
   if (!(await knownScope(scope))) return { ok: false, error: "That product is no longer in the list. Reload the page and choose again." };
 
-  const current = (await getConfig()).teamRules;
-  const had = (scope === "all" ? current.ruleStates.all : current.ruleStates.products[scope]) ?? {};
   const changes = [...new Set([...Object.keys(had), ...Object.keys(states)])]
     .filter((rule) => had[rule] !== states[rule])
     .map((rule) => ({ rule, from: had[rule] ?? null, to: states[rule] ?? null }));

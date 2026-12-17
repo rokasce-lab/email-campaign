@@ -10,6 +10,9 @@
  * findings, `advise` makes them warnings, `block` makes them failures. A rule
  * with no state set keeps the level its checker gives, so with none set the
  * findings are exactly what they were before states existed.
+ *
+ * The team's own checks, read from its pages (./team.ts), run here too, each
+ * under its own rule id, so states, overrides and skips apply to them alike.
  */
 import type { BriefFacts } from "@/lib/schemas/brief";
 import type { CopyPayload, LintFinding } from "@/lib/schemas/copy";
@@ -30,8 +33,10 @@ import {
   type Limits,
 } from "./lint";
 import { checkCopyLinks, checkUrlRef, checkUrls } from "./urls";
+import { checkTeamRules, type TeamCheckContext } from "./team";
 import { parseCopyLinks, withLinkLabels } from "@/lib/copy-links";
 import type { RuleStates } from "@/lib/rules/rule-states";
+import type { TeamCheck } from "@/lib/rules/team-checks";
 
 export type GuardrailConfig = {
   limits: Limits;
@@ -41,6 +46,12 @@ export type GuardrailConfig = {
   knownDisclaimerIds: string[];
   /** The states an admin set, resolved for the campaign's product; a rule not in it keeps its checker's level. */
   ruleStates: RuleStates;
+  /** Links a page allows in copy besides the fact sheet's, for the campaign's product. */
+  allowedLinks: string[];
+  /** Wording only a disclaimer may carry, from a page; null for the app's own list. */
+  disclaimerWording: string[] | null;
+  /** The checks the team's pages define for the campaign's product. */
+  teamChecks: TeamCheck[];
 };
 
 export const DEFAULT_CONFIG: GuardrailConfig = {
@@ -49,6 +60,9 @@ export const DEFAULT_CONFIG: GuardrailConfig = {
   tokenAllowlist: DEFAULT_TOKEN_ALLOWLIST,
   knownDisclaimerIds: [],
   ruleStates: {},
+  allowedLinks: [],
+  disclaimerWording: null,
+  teamChecks: [],
 };
 
 /** Phrases that mean someone is writing legal text by hand (§6.4 rule 4). */
@@ -85,7 +99,7 @@ export type GuardrailContext = {
    * text nobody will see — so they fail here instead.
    */
   templateSupportsBullets?: boolean;
-};
+} & TeamCheckContext;
 
 export function runGuardrails(
   payload: CopyPayload,
@@ -109,7 +123,7 @@ export function runGuardrails(
       ...checkGrounding(text, facts, path, {
         tokenAllowlist: cfg.tokenAllowlist,
       }),
-      ...checkUrls(text, facts, path),
+      ...checkUrls(text, facts, path, cfg.allowedLinks),
       ...checkLexicons(text, path, cfg.lexicons),
       ...checkUrgencyConsistency(text, expectedDays, knownDays, path),
     );
@@ -250,6 +264,8 @@ export function runGuardrails(
     );
   }
 
+  findings.push(...checkTeamRules(payload, cfg.teamChecks, ctx));
+
   return withRuleStates(dedupe(findings), cfg.ruleStates);
 }
 
@@ -296,8 +312,8 @@ function checkDisclaimer(
     .join(" ")
     .toLowerCase();
 
-  for (const smell of DISCLAIMER_SMELL)
-    if (bodyText.includes(smell))
+  for (const smell of cfg.disclaimerWording ?? DISCLAIMER_SMELL)
+    if (bodyText.includes(smell.toLowerCase()))
       out.push({
         rule: "disclaimer_in_body",
         level: "warn",

@@ -105,10 +105,13 @@ reason; editing that field brings the finding back. Warnings need a human
 decision: the same people can dismiss one, with an optional reason, on the
 same terms. The levels above are the defaults: an admin can set any rule to
 block, advise or off per product (Admin → Guardrails → Rule states), and a
-rule can be marked as not applying to one campaign, with a reason. Before a
-rules change is saved, its effect on the open campaigns and the gold examples
-can be previewed; Admin → Reports counts how often each rule fires and is set
-aside, and what reviewers comment on.
+rule can be marked as not applying to one campaign, with a reason. A product's
+knowledge-base page can give its own banned and warning phrases, allowed links,
+disclaimer wording and limits (each inside a range the app owns) in place of
+the ones in Settings, and the team's own checks, which advise until an admin
+sets them to block. Before a rules change is saved, its effect on the open
+campaigns and the gold examples can be previewed; Admin → Reports counts how
+often each rule fires and is set aside, and what reviewers comment on.
 
 **Review.** Field-anchored comments with one-click reason codes
 (`tone | too-salesy | length | factual | structure | angle | legal | other`). A

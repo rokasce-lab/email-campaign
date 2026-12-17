@@ -44,6 +44,7 @@ import { generationClosed } from "@/server/workflow/rights";
 import { positionOf } from "@/server/workflow/states";
 import { selectExemplars } from "./exemplars";
 import { guidanceFor } from "./guidance";
+import { guardrailsFor } from "@/server/guardrails/team";
 import { itemsForScope, scopeTouchpointKeys, type GenerationScope } from "./scope";
 import { archive, latestGenerationId } from "./generation-archive";
 import { runChunks } from "./run-chunks";
@@ -127,6 +128,7 @@ export async function generateCopy(args: {
 
   const config = await getConfig();
   const guidance = guidanceFor(config, campaign.workstreamId);
+  const guardrails = guardrailsFor(config, campaign.workstreamId);
   const locks = await lockedFieldsFor(items);
   const field = args.scope.kind === "field" ? fieldRun(brief, items, locks.previousByCell, args.scope) : null;
   if (field && !field.ok) return { ok: false, reason: "error", detail: field.detail };
@@ -140,8 +142,9 @@ export async function generateCopy(args: {
     brief,
     voiceCharter: guidance.voiceCharter,
     copyExamples: guidance.copyExamples,
-    limits: config.limits,
-    bannedClaims: config.lexicons.banned,
+    // The same limits and banned phrases the guardrails will check this product's copy against.
+    limits: guardrails.limits,
+    bannedClaims: guardrails.lexicons.banned,
     exemplars: await selectExemplars(db, { workstreamId: campaign.workstreamId, brief }),
     // The line being rewritten is the one lock the person lifts by asking.
     lockedFields: field ? locks.emailLocks.filter((l) => !field.lockPaths.has(l.path)) : locks.emailLocks,

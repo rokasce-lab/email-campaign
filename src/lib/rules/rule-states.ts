@@ -68,8 +68,28 @@ export const GUARDRAIL_RULE_IDS = Object.keys(GUARDRAIL_RULES) as GuardrailRuleI
 
 export const isGuardrailRule = (id: string): id is GuardrailRuleId => Object.hasOwn(GUARDRAIL_RULES, id);
 
+/**
+ * A check the team defined on its pages (lib/rules/team-checks.ts) has an id
+ * made from its name, "team:no-lifetime-deals", so a page read again keeps the
+ * same id and the states, overrides and skips given to it still apply. The
+ * prefix keeps it apart from every rule the app has built in.
+ */
+export const TEAM_RULE_PREFIX = "team:";
+const TEAM_RULE_ID = /^team:[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const isTeamRuleId = (id: string): boolean => TEAM_RULE_ID.test(id);
+
+/** A team check reports its findings as advice until an admin sets it to block. */
+export const TEAM_CHECK_DEFAULT_STATE: Exclude<RuleState, "off"> = "advise";
+
+/** A team check's name, as near as its id keeps it: "team:no-lifetime-deals" is "No lifetime deals". */
+const teamRuleLabel = (id: string): string => {
+  const words = id.slice(TEAM_RULE_PREFIX.length).replace(/-/g, " ");
+  return `${words[0].toUpperCase()}${words.slice(1)}`;
+};
+
 /** How a person knows a rule; a finding from a rule the app no longer has keeps its id. */
-export const ruleLabel = (id: string): string => (isGuardrailRule(id) ? GUARDRAIL_RULES[id].label : id);
+export const ruleLabel = (id: string): string =>
+  isGuardrailRule(id) ? GUARDRAIL_RULES[id].label : isTeamRuleId(id) ? teamRuleLabel(id) : id;
 
 /** The states an admin set for one scope: only the rules they set, so the rest keep their default. */
 export type RuleStates = Partial<Record<string, RuleState>>;
@@ -80,11 +100,13 @@ const asObject = (v: unknown): Record<string, unknown> =>
 /**
  * One scope's stored states. An entry for a rule the app no longer has, or a
  * state it does not know, is dropped rather than failing the whole rules save.
+ * A team check's state is kept while its page no longer lists it, so the check
+ * comes back as it was if the page lists it again.
  */
 export const ruleStates = z.preprocess(
   (v) =>
     Object.fromEntries(
-      Object.entries(asObject(v)).filter(([id, s]) => isGuardrailRule(id) && RULE_STATES.includes(s as RuleState)),
+      Object.entries(asObject(v)).filter(([id, s]) => (isGuardrailRule(id) || isTeamRuleId(id)) && RULE_STATES.includes(s as RuleState)),
     ),
   z.record(z.string(), z.enum(RULE_STATES)),
 );

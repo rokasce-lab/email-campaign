@@ -2,7 +2,7 @@ import { Note } from "@/components/note";
 import type { LintFinding } from "@/lib/schemas/copy";
 import { fieldLabel } from "@/lib/field-labels";
 import { canAddFact } from "@/lib/spec/quotable";
-import { isGuardrailRule } from "@/lib/rules/rule-states";
+import { isGuardrailRule, isTeamRuleId } from "@/lib/rules/rule-states";
 import type { CampaignSpec } from "@/lib/spec/schema";
 
 /**
@@ -10,7 +10,8 @@ import type { CampaignSpec } from "@/lib/spec/schema";
  * The offending span is shown because "a number is wrong somewhere" is not
  * actionable and "$0.98" is. An overridden failure is shown among the
  * warnings, with who overrode it and why; a dismissed warning stays listed,
- * marked with who dismissed it.
+ * marked with who dismissed it. A team check's finding shows the good example
+ * its page gives, so the fix is in sight.
  */
 const GROUNDING_RULES = new Set(["numeric_grounding", "coupon_grounding"]);
 
@@ -73,6 +74,11 @@ export function LintList({
                 Add “{f.span}” to the fact sheet
               </button>
             )}
+            {f.example && (
+              <span className="mt-1 block opacity-80">
+                Good example: {f.example}
+              </span>
+            )}
             {f.override && (
               <span className="mt-1 block opacity-80">
                 Overridden by {f.override.by}: {f.override.reason}
@@ -104,7 +110,7 @@ export function LintList({
                 Dismiss
               </button>
             )}
-            {setAside && isGuardrailRule(f.rule) && (
+            {setAside && (isGuardrailRule(f.rule) || isTeamRuleId(f.rule)) && (
               <button
                 type="button"
                 className="ml-2 rounded-xs border border-current px-1.5 py-0.5 bodyXs hover:bg-secondary/60"

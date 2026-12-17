@@ -15,6 +15,7 @@ import {
   namingProblems,
   RULE_SECTIONS,
   scopeFromTitle,
+  sectionHeld,
   scopeLabel,
   slotKitsFor,
   templateSlotProblems,
@@ -114,10 +115,23 @@ function NamingOptional({ naming, scope }: { naming: NamingRules; scope: RuleSco
 const sourceLine = (s: RuleSource) =>
   `From "${s.title}" (${s.origin.kind === "pdf" ? "PDF" : "Confluence"}), imported ${new Date(s.importedAt).toLocaleDateString()} by ${s.importedBy}.`;
 
-const covers = (p: RulesProposal): RuleSection[] =>
-  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "examples" || s === "templateSlots" ? Boolean(p[s]?.length) : p[s] !== null));
+const covers = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s));
 
-const EMPTY: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null, templateSlots: null };
+const EMPTY: RulesProposal = {
+  naming: null,
+  footerBlocks: null,
+  buttonColours: null,
+  voice: null,
+  visualGuidance: null,
+  examples: null,
+  templateSlots: null,
+  bannedPhrases: null,
+  warningPhrases: null,
+  allowedLinks: null,
+  disclaimerWording: null,
+  checks: null,
+  limits: null,
+};
 
 type Proposal = Extract<RuleImport, { ok: true }>;
 
@@ -353,7 +367,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples and template slots are removed. Until you import the pages again, campaigns are not checked against them and the AI goes back to the texts in Settings. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });
@@ -497,6 +511,12 @@ export function TeamRulesSetting({
           &quot;Visual guidance&quot;, and tables of good and not-this examples. These are read from the page as written, not by
           the AI, and the copy and image AI are shown them for the product&apos;s campaigns in place of the voice charter and the
           visual rules in Settings. A PDF gives none of them.
+        </p>
+        <p className="mt-1 bodyXs text-tertiary">
+          Tables on a Confluence page can also give what the guardrails check: lists of banned phrases, warning phrases,
+          allowed links and disclaimer wording, limits inside the ranges the app allows, and the team&apos;s own checks, each
+          with a good and a not-this example the app tests it against. A product&apos;s list or limit takes the place of the
+          one in Settings. A team check only advises until you set it to Block under Rule states.
         </p>
       </div>
 

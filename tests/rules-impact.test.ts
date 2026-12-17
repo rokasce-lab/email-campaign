@@ -199,8 +199,15 @@ describe("comparing findings", () => {
 
   it("names a rule the app does not list by its id, so rules added later show without a change here", async () => {
     const { compareFindings } = await import("@/server/rules/impact");
+    expect(compareFindings([{ key: "a", before: [], after: [finding("made_up_rule", "warn")] }])).toEqual([
+      { rule: "made_up_rule", label: "made_up_rule", newly: 1, stopped: 0, nowBlocking: 0, nowAdvising: 0 },
+    ]);
+  });
+
+  it("names a team check from its page by the check's name", async () => {
+    const { compareFindings } = await import("@/server/rules/impact");
     expect(compareFindings([{ key: "a", before: [], after: [finding("team:no-jargon", "warn")] }])).toEqual([
-      { rule: "team:no-jargon", label: "team:no-jargon", newly: 1, stopped: 0, nowBlocking: 0, nowAdvising: 0 },
+      { rule: "team:no-jargon", label: "No jargon", newly: 1, stopped: 0, nowBlocking: 0, nowAdvising: 0 },
     ]);
   });
 });

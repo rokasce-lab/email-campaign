@@ -148,14 +148,114 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
       { write: "NordVPN's default footer on the General page", because: "Every product without its own then gets it." },
     ],
   },
+  bannedPhrases: {
+    where: "Looked for in every line of this product's copy, in place of the banned phrases in Settings. A banned phrase holds the campaign until the copy changes or someone overrides it with a reason.",
+    how: "Make a table whose first row names a “Banned phrases” column, and write one phrase in each row. Other columns, such as Why, are for people. A product's own list takes the place of the General page's.",
+    example: ["Banned phrases", "Banned phrases | Why", "100% secure | No service can promise it.", "unhackable | Nothing is."],
+    reads: { bannedPhrases: ["100% secure", "unhackable"] },
+    mistakes: [
+      { write: "Banned phrases as a sentence under a heading", because: "The app reads them only from a table column named Banned phrases." },
+      { write: "A short word such as “free”", because: "It is found inside other words too, such as “freedom”. Write the whole phrase you mean." },
+    ],
+  },
+  warningPhrases: {
+    where: "Looked for in every line of this product's copy, in place of the warning phrases in Settings, and shown as a warning: words that spam filters dislike.",
+    how: "Make a table whose first row names a “Warning phrases” column, and write one phrase in each row. A product's own list takes the place of the General page's.",
+    example: ["Warning phrases | Why", "act now | Reads as spam.", "click here | Says nothing about where the link goes."],
+    reads: { warningPhrases: ["act now", "click here"] },
+    mistakes: [{ write: "The same phrase as a banned and a warning phrase", because: "It is then both blocked and warned about. Keep it in one list." }],
+  },
+  allowedLinks: {
+    where: "Links this product's copy may carry without them being on the campaign's fact sheet, such as the product's own site. Every other link is still checked against the fact sheet.",
+    how: "Make a table whose first row names an “Allowed links” column, and write one https address or site in each row. A site such as nordvpn.com allows every page on it; an address allows that page and the pages under it.",
+    example: ["Allowed links | What it is", "nordvpn.com | Our site", "https://support.nordvpn.com/billing | Billing help"],
+    reads: { allowedLinks: ["https://nordvpn.com", "https://support.nordvpn.com/billing"] },
+    mistakes: [
+      { write: "A link starting with http://", because: "Only https links can be allowed." },
+      { write: "A Google Doc, Figma or Confluence link", because: "Working links never reach a customer, so the app refuses them." },
+    ],
+  },
+  disclaimerWording: {
+    where: "Warns when an email's body carries wording only a disclaimer may, so legal text comes from the disclaimer library. Takes the place of the app's own list of such wording.",
+    how: "Make a table whose first row names a “Disclaimer wording” column, and write one phrase in each row, as the disclaimer says it.",
+    example: ["Disclaimer wording | Disclaimer", "automatically renews | Subscription", "prices may appear in a different currency | Currency"],
+    reads: { disclaimerWording: ["automatically renews", "prices may appear in a different currency"] },
+    mistakes: [{ write: "A whole disclaimer, word for word", because: "A body that says part of it is not caught. Write the phrases that give it away." }],
+  },
+  checks: {
+    where: "Run on this product's copy on every save, each as its own rule with the good example shown beside its finding. A check advises until an admin sets it to Block under Rule states, and can be overridden or skipped on a campaign like any rule.",
+    how: "Make a table whose first row names the columns Rule, Check, Field, When, Values, Good, Not this and Why. Check is Must not contain, Must contain, Maximum characters or Maximum words. Field is Subject, Pre-header, Header, Body, Offer line, CTA, Copy on the visual or Any text. When can be empty, or name message types (Transactional, Marketing), channels (Email, Push, In-app, Content card, Banner) or sends (Main, Reminder). Values are the words to look for, separated by semicolons, or one number. The app tests each check on its own Good and Not this and refuses one that gets either wrong.",
+    example: [
+      "Checks",
+      "Rule | Check | Field | When | Values | Good | Not this | Why",
+      "No lifetime promises | Must not contain | Subject | Marketing | lifetime; forever | Your VPN ends in 3 days | Lifetime protection, today only | We can't promise forever.",
+      "Offer names the plan | Must contain | Offer line | Email | plan; subscription | Get the 2-year plan for $3.39/month | Only $3.39/month |",
+      "Short subject | Maximum characters | Subject | | 50 | Your VPN ends in 3 days | Your NordVPN subscription is about to end, and here is what you lose |",
+    ],
+    reads: {
+      checks: [
+        {
+          id: "team:no-lifetime-promises",
+          name: "No lifetime promises",
+          kind: "mustNotContain",
+          field: "subject",
+          when: { messageTypes: ["marketing"], channels: [], sends: [] },
+          values: ["lifetime", "forever"],
+          limit: null,
+          good: "Your VPN ends in 3 days",
+          notThis: "Lifetime protection, today only",
+          why: "We can't promise forever.",
+        },
+        {
+          id: "team:offer-names-the-plan",
+          name: "Offer names the plan",
+          kind: "mustContain",
+          field: "offerLine",
+          when: { messageTypes: [], channels: ["email"], sends: [] },
+          values: ["plan", "subscription"],
+          limit: null,
+          good: "Get the 2-year plan for $3.39/month",
+          notThis: "Only $3.39/month",
+          why: "",
+        },
+        {
+          id: "team:short-subject",
+          name: "Short subject",
+          kind: "maxLength",
+          field: "subject",
+          when: { messageTypes: [], channels: [], sends: [] },
+          values: [],
+          limit: 50,
+          good: "Your VPN ends in 3 days",
+          notThis: "Your NordVPN subscription is about to end, and here is what you lose",
+          why: "",
+        },
+      ],
+    },
+    mistakes: [
+      { write: "A check whose Good example breaks it", because: "The app tests every check on its own examples, and the page can't be saved until they agree." },
+      { write: "A rule written as a sentence, such as “keep subjects friendly”", because: "Only the four kinds of check can be run. Put a rule like that in the voice, with an example." },
+      { write: "Renaming a check", because: "Its name is how the app knows it, so its state and the overrides given to it start again." },
+    ],
+  },
+  limits: {
+    where: "Sets this product's lengths for the guardrails, and the lengths the copy AI writes to, in place of the limits in Settings. A limit left out stays as Settings has it.",
+    how: "Make a table whose first row names the columns Limit and Value. Write each limit's name as the app writes it and a whole number beside it. Each limit can be set only inside the range the app allows, which the page check names.",
+    example: ["Limits", "Limit | Value", "Subject, maximum characters | 60", "Email body, maximum words | 80"],
+    reads: { limits: { subjectMax: 60, bodyWordsMax: 80 } },
+    mistakes: [
+      { write: "A subject limit of 200", because: "It is outside the range the app allows (30 to 100), so the page can't be saved until it is changed." },
+      { write: "“Subject: about 60”", because: "The app reads limits only from a Limit and Value table, as whole numbers." },
+    ],
+  },
 };
 
 /** Topics people keep on these pages that the app does not read from them, with where the app gets them instead. */
 export const NOT_READ = [
-  { id: "claims", label: "Claims", names: /\bclaim|competitor|benefit/i, instead: "The app has one list of banned phrases for every product, in Settings under Guardrails." },
-  { id: "notes", label: "Notes and disclaimers", names: /note|disclaimer/i, instead: "A note on the page is not added to emails. Disclaimer texts are kept in Settings." },
+  { id: "claims", label: "Claims", names: /\bclaim|competitor|benefit/i, instead: "Claims written as text are not read. List the phrases copy must never use in a Banned phrases table, or write a check with a good and a not-this example." },
+  { id: "notes", label: "Notes and disclaimers", names: /note|disclaimer/i, instead: "A note on the page is not added to emails. Disclaimer texts are kept in Settings; a Disclaimer wording table lists the wording only a disclaimer may carry." },
   { id: "badges", label: "Badges", names: /badge/i, instead: "A product's default badge is set in its Template slots table, from the badges built into its email template. NordPass emails go without one." },
-  { id: "app", label: "App messages", names: /app message|in-app|modal|fullscreen|notification|push|content card|banner/i, instead: "App message types and sizes are built into the app." },
+  { id: "app", label: "App messages", names: /app message|in-app|modal|fullscreen|notification|push|content card|banner/i, instead: "App message types are built into the app. Push lengths can be set in a Limits table." },
   { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours and the Template slots table (badge, default footer, optional content blocks), these are built into each product's email template." },
 ] as const;
 
@@ -186,5 +286,11 @@ const READ_HEADINGS: Record<RuleSection, RegExp> = {
   visualGuidance: GUIDANCE_HEADINGS.visualGuidance,
   examples: /\bexamples?$/i,
   templateSlots: /\bslots?\b/i,
+  bannedPhrases: /^banned\s+(?:phrases|words|claims)$/i,
+  warningPhrases: /^(?:warning|spam)\s+(?:phrases|words)$/i,
+  allowedLinks: /^allowed\s+(?:links|sites|urls)$/i,
+  disclaimerWording: /^disclaimer\s+(?:wording|texts?|phrases)$/i,
+  checks: /^(?:(?:team|copy)\s+)?checks$/i,
+  limits: /^(?:length\s+)?limits$/i,
 };
 export const isReadHeading = (heading: string): boolean => RULE_SECTIONS.some((s) => READ_HEADINGS[s].test(heading.trim()));
