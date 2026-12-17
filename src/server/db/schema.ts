@@ -333,9 +333,11 @@ export const approvals = sqliteTable(
  * A person setting a guardrail aside on one campaign, with their reason. An
  * `override` lets one blocking finding through: it names the rule, the copy
  * item and the field, and the hash of the field's text it was given for, so an
- * edit to that field brings the finding back. A `skip` says the rule does not
- * apply to this campaign at all. Rows are never deleted; a withdrawn one is
- * stamped, and the event log has both.
+ * edit to that field brings the finding back. A `dismiss` is the same for one
+ * warning, and its reason may be empty: it records that someone read the
+ * warning and let it stand. A `skip` says the rule does not apply to this
+ * campaign at all. Rows are never deleted; a withdrawn one is stamped, and the
+ * event log has both.
  */
 export const ruleExceptions = sqliteTable(
   "rule_exceptions",
@@ -344,9 +346,9 @@ export const ruleExceptions = sqliteTable(
     campaignId: text("campaign_id")
       .notNull()
       .references(() => campaigns.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["override", "skip"] }).notNull(),
+    kind: text("kind", { enum: ["override", "dismiss", "skip"] }).notNull(),
     rule: text("rule").notNull(),
-    /** Overrides only: the finding's item and field, and the field's text as a sha256. */
+    /** Overrides and dismissals only: the finding's item and field, and the field's text as a sha256. */
     contentItemId: text("content_item_id").references(() => contentItems.id, { onDelete: "cascade" }),
     fieldPath: text("field_path"),
     fieldHash: text("field_hash"),

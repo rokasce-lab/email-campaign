@@ -8,6 +8,8 @@ import type { CopyPayload, LintFinding } from "@/lib/schemas/copy";
  * Overrides and skips: how a campaign gets past a guardrail without the rule
  * changing for everyone else. No rule is a hard stop, so every blocking
  * finding can be set aside, but only by a named person with a recorded reason.
+ * Dismissals are the same record for a warning: nothing is held by one, so
+ * the reason is optional, but who read it and let it stand is kept.
  *
  * They are applied where the findings are worked out (`lintFor`), so the
  * stored findings, the workflow gate and every screen that shows them agree.
@@ -15,7 +17,7 @@ import type { CopyPayload, LintFinding } from "@/lib/schemas/copy";
 
 export type ActiveException = {
   id: string;
-  kind: "override" | "skip";
+  kind: "override" | "dismiss" | "skip";
   rule: string;
   contentItemId: string | null;
   fieldPath: string | null;
@@ -50,6 +52,8 @@ export const fieldHash = (payload: CopyPayload, path: string | null | undefined)
  * this item, rule and field becomes a warning naming who overrode it and why,
  * as long as the field's text is still the text it was given for; once that
  * text changes the override applies to nothing and the finding blocks again.
+ * A warning with a dismissal for this item, rule and field is marked with it,
+ * on the same terms: it is shown as seen until the field's text changes.
  */
 export function applyExceptions(
   findings: LintFinding[],
@@ -66,22 +70,28 @@ export function applyExceptions(
   };
   return findings.flatMap((f): LintFinding[] => {
     if (skipped.has(f.rule)) return [];
-    if (f.level !== "fail") return [f];
     const path = f.fieldPath ?? null;
-    const given = exceptions.find(
-      (e) =>
-        e.kind === "override" &&
-        e.rule === f.rule &&
-        e.contentItemId === cell.contentItemId &&
-        e.fieldPath === path &&
-        e.fieldHash === hashAt(path),
-    );
-    if (!given) return [f];
-    return [{ ...f, level: "warn", override: { id: given.id, by: given.byName, reason: given.reason, at: given.createdAt.toISOString() } }];
+    const given = (kind: ActiveException["kind"]) =>
+      exceptions.find(
+        (e) =>
+          e.kind === kind &&
+          e.rule === f.rule &&
+          e.contentItemId === cell.contentItemId &&
+          e.fieldPath === path &&
+          e.fieldHash === hashAt(path),
+      );
+    const marker = (e: ActiveException) => ({ id: e.id, by: e.byName, reason: e.reason, at: e.createdAt.toISOString() });
+    if (f.level !== "fail") {
+      const dismissal = given("dismiss");
+      return [dismissal ? { ...f, dismissed: marker(dismissal) } : f];
+    }
+    const override = given("override");
+    if (!override) return [f];
+    return [{ ...f, level: "warn", override: marker(override) }];
   });
 }
 
-/** A campaign's overrides and skips that have not been withdrawn, oldest first, with who gave each. */
+/** A campaign's overrides, dismissals and skips that have not been withdrawn, oldest first, with who gave each. */
 export async function activeExceptions(campaignId: string): Promise<ActiveException[]> {
   const rows = await db
     .select({

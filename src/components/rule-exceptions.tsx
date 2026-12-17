@@ -27,16 +27,16 @@ export function RuleExceptions({
     <section className="card p-5">
       <h2 className="bodyMdBold">Guardrails set aside</h2>
       <p className="mb-3 mt-1 bodyXs text-tertiary">
-        An override lets one blocking finding through until its field is edited. A rule that does not apply is silenced
-        on this campaign only.
+        An override lets one blocking finding through until its field is edited; a dismissal marks one warning as read, on
+        the same terms. A rule that does not apply is silenced on this campaign only.
       </p>
       <ul className="space-y-2 bodyXs">
         {exceptions.map((e) => (
           <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 rounded-sm border border-secondary p-3">
             <div className="min-w-0">
               <p className="bodyXsMedium">
-                {e.kind === "override" ? "Overridden" : "Does not apply"}: {e.ruleLabel}
-                {e.kind === "override" && e.itemLabel && (
+                {e.kind === "override" ? "Overridden" : e.kind === "dismiss" ? "Dismissed" : "Does not apply"}: {e.ruleLabel}
+                {e.kind !== "skip" && e.itemLabel && (
                   <span className="text-tertiary">
                     {" "}
                     · {e.itemLabel}
@@ -44,12 +44,14 @@ export function RuleExceptions({
                   </span>
                 )}
               </p>
-              <p className="mt-0.5">{e.reason}</p>
+              {e.reason && <p className="mt-0.5">{e.reason}</p>}
               <p className="mt-0.5 text-tertiary">
                 {e.byName} · {e.createdAt.toLocaleString()}
               </p>
               {e.lapsed && (
-                <p className="mt-0.5 text-warning">The field has changed since, so this override no longer applies.</p>
+                <p className="mt-0.5 text-warning">
+                  The field has changed since, so this {e.kind === "dismiss" ? "dismissal" : "override"} no longer applies.
+                </p>
               )}
             </div>
             {canWithdraw && (

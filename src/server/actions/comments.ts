@@ -72,7 +72,7 @@ export async function addComment(input: CommentInput): Promise<{ id: string }> {
       targetType: parsed.targetType,
       targetId: parsed.targetId,
       fieldPath: parsed.fieldPath,
-      reasonCode: "other",
+      reasonCode: parsed.reasonCode,
       body: parsed.body,
       blocking: onCopy,
       feedToAi: onCopy,
@@ -89,6 +89,7 @@ export async function addComment(input: CommentInput): Promise<{ id: string }> {
       targetType: parsed.targetType,
       targetId: parsed.targetId,
       fieldPath: parsed.fieldPath,
+      reasonCode: parsed.reasonCode,
     },
   });
 

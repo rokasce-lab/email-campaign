@@ -102,7 +102,8 @@ campaign back to review.
 Blocking findings stop the campaign advancing until the copy is fixed or
 someone who can move the campaign on overrides the finding with a one-line
 reason; editing that field brings the finding back. Warnings need a human
-decision. The levels above are the defaults: an admin can set any rule to
+decision: the same people can dismiss one, with an optional reason, on the
+same terms. The levels above are the defaults: an admin can set any rule to
 block, advise or off per product (Admin → Guardrails → Rule states), and a
 rule can be marked as not applying to one campaign, with a reason. Before a
 rules change is saved, its effect on the open campaigns and the gold examples

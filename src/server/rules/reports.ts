@@ -23,10 +23,12 @@ export type RuleNoiseRow = {
   /** Copy items (one message of one campaign) with the rule on any version written in the period. */
   fired: number;
   campaigns: number;
+  /** Warnings on the rule that someone dismissed, each on one item's field. */
+  dismissed: number;
   /**
-   * Copy items signed off with the rule's warning still showing. The app keeps
-   * no separate dismissal of a warning: the copy sign-off over it is the
-   * recorded decision that it does not matter.
+   * Copy items signed off with the rule's warning still showing and not
+   * dismissed. Before dismissals were recorded this was the only sign that a
+   * warning was let stand, so it is kept for reading periods from before then.
    */
   signedOffPast: number;
   overridden: number;
@@ -41,10 +43,14 @@ const byProduct = <T extends { product: string }>(a: T, b: T) => a.product.local
 /** Every rule that fired, or was set aside, on a product's campaigns from `since` on: by product, then the rules that fire most. */
 export async function ruleNoise(since: Date): Promise<RuleNoiseRow[]> {
   const names = await productNames();
-  const rows = new Map<string, { rule: string; productId: string; items: Set<string>; campaigns: Set<string>; signedOff: Set<string>; overridden: number; skipped: number }>();
+  const rows = new Map<
+    string,
+    { rule: string; productId: string; items: Set<string>; campaigns: Set<string>; signedOff: Set<string>; dismissed: number; overridden: number; skipped: number }
+  >();
   const row = (rule: string, productId: string) => {
     const key = `${productId}|${rule}`;
-    if (!rows.has(key)) rows.set(key, { rule, productId, items: new Set(), campaigns: new Set(), signedOff: new Set(), overridden: 0, skipped: 0 });
+    if (!rows.has(key))
+      rows.set(key, { rule, productId, items: new Set(), campaigns: new Set(), signedOff: new Set(), dismissed: 0, overridden: 0, skipped: 0 });
     return rows.get(key)!;
   };
 
@@ -76,15 +82,16 @@ export async function ruleNoise(since: Date): Promise<RuleNoiseRow[]> {
     : [];
   for (const v of signedVersions)
     for (const f of v.lint ?? [])
-      // An overridden finding reads as a warning too, but it is counted as the override it is.
-      if (f.level === "warn" && !f.override) row(f.rule, signed.get(v.id)!).signedOff.add(v.itemId);
+      // An overridden or dismissed finding reads as a warning too, but it is counted as the override or dismissal it is.
+      if (f.level === "warn" && !f.override && !f.dismissed) row(f.rule, signed.get(v.id)!).signedOff.add(v.itemId);
 
   const exceptions = await db
     .select({ kind: ruleExceptions.kind, rule: ruleExceptions.rule, productId: campaigns.workstreamId })
     .from(ruleExceptions)
     .innerJoin(campaigns, eq(campaigns.id, ruleExceptions.campaignId))
     .where(gte(ruleExceptions.createdAt, since));
-  for (const e of exceptions) row(e.rule, e.productId)[e.kind === "override" ? "overridden" : "skipped"]++;
+  const counted = { override: "overridden", dismiss: "dismissed", skip: "skipped" } as const;
+  for (const e of exceptions) row(e.rule, e.productId)[counted[e.kind]]++;
 
   return [...rows.values()]
     .map((r) => ({
@@ -94,6 +101,7 @@ export async function ruleNoise(since: Date): Promise<RuleNoiseRow[]> {
       product: names.get(r.productId) ?? "A product no longer listed",
       fired: r.items.size,
       campaigns: r.campaigns.size,
+      dismissed: r.dismissed,
       signedOffPast: r.signedOff.size,
       overridden: r.overridden,
       skipped: r.skipped,
