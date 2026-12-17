@@ -10,22 +10,27 @@ export type PageSection = { heading: string; level: number; text: number; linked
 
 export type PageGap = { heading: string; kind: "empty" | "link" | "picture" };
 
-type Line = { text: string; bold: number; linked: number; images: number; level: number | null; inItem: boolean };
+/** One line of the page. `item` is a list item; `table` is which table, in page order, a cell belongs to. */
+export type Line = { text: string; bold: number; linked: number; images: number; level: number | null; inItem: boolean; item: boolean; table: number | null };
+type At = { bold: boolean; link: boolean; level: number | null; inItem: boolean; item: boolean; table: number | null };
 
 const BLOCKS = new Set(["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "tr", "table", "ul", "ol", "ac:structured-macro", "ac:rich-text-body", "ac:plain-text-body", "br", "hr", "div"]);
 /** A colour code or a content block name: a rule's value, however short the line. */
 const VALUE = /#[0-9a-f]{6}\b|content_blocks|\b[A-Z]+-[\w-]+_LOC\b/i;
 
+const TOP: At = { bold: false, link: false, level: null, inItem: false, item: false, table: null };
+
 function linesOf(html: string): Line[] {
   const $ = cheerio.load(html, { xml: { decodeEntities: true, recognizeCDATA: true } });
   const lines: Line[] = [];
-  const blank = (level: number | null, inItem: boolean): Line => ({ text: "", bold: 0, linked: 0, images: 0, level, inItem });
-  let line = blank(null, false);
-  const flush = (level: number | null, inItem: boolean) => {
+  const blank = (at: At): Line => ({ text: "", bold: 0, linked: 0, images: 0, level: at.level, inItem: at.inItem, item: at.item, table: at.table });
+  let line = blank(TOP);
+  let tables = 0;
+  const flush = (at: At) => {
     if (line.text.trim() || line.images) lines.push({ ...line, text: line.text.replace(/\s+/g, " ").trim() });
-    line = blank(level, inItem);
+    line = blank(at);
   };
-  const walk = (node: AnyNode, at: { bold: boolean; link: boolean; level: number | null; inItem: boolean }) => {
+  const walk = (node: AnyNode, at: At) => {
     if (node.type === "text") {
       const text = (node as unknown as { data: string }).data;
       const length = text.replace(/\s+/g, "").length;
@@ -43,19 +48,21 @@ function linesOf(html: string): Line[] {
       return;
     }
     const heading = name.match(/^h([1-6])$/);
-    const inner = {
+    const inner: At = {
       bold: at.bold || name === "strong" || name === "b",
       link: at.link || name === "a" || name === "ac:link",
       level: heading ? Number(heading[1]) : at.level,
       inItem: at.inItem || name === "table" || name === "li",
+      item: at.item || name === "li",
+      table: name === "table" ? tables++ : at.table,
     };
     const block = BLOCKS.has(name);
-    if (block) flush(inner.level, inner.inItem);
+    if (block) flush(inner);
     for (const child of el.children) walk(child, inner);
-    if (block) flush(at.level, at.inItem);
+    if (block) flush(at);
   };
-  for (const node of $.root().contents().toArray()) walk(node, { bold: false, link: false, level: null, inItem: false });
-  flush(null, false);
+  for (const node of $.root().contents().toArray()) walk(node, TOP);
+  flush(TOP);
   return lines;
 }
 
@@ -75,16 +82,28 @@ function headingLevel(line: Line): number | null {
   return bold ? 9 : null;
 }
 
-export function pageSections(html: string): PageSection[] {
-  const sections: PageSection[] = [{ heading: "", level: 0, text: 0, linked: 0, images: 0, value: false }];
+/** Each line of the page with its heading level, null for a line of content. */
+export function pageLines(html: string): (Line & { heading: number | null })[] {
   let boldCapitals: number | null = null;
-  for (const line of linesOf(html)) {
+  return linesOf(html).map((line) => {
     let level = headingLevel(line);
     if (level !== null) {
       // A page that opens with bold capitals uses them for its parts, above the real headings inside each part.
       boldCapitals ??= level === BOLD_CAPITALS ? 0 : BOLD_CAPITALS;
       if (level === BOLD_CAPITALS) level = boldCapitals;
-      sections.push({ heading: line.text.replace(/\s*:\s*$/, ""), level, text: 0, linked: 0, images: 0, value: false });
+    }
+    return { ...line, heading: level };
+  });
+}
+
+/** A heading as the page writes it, without the colon some headings end with. */
+export const headingText = (line: { text: string }) => line.text.replace(/\s*:\s*$/, "");
+
+export function pageSections(html: string): PageSection[] {
+  const sections: PageSection[] = [{ heading: "", level: 0, text: 0, linked: 0, images: 0, value: false }];
+  for (const line of pageLines(html)) {
+    if (line.heading !== null) {
+      sections.push({ heading: headingText(line), level: line.heading, text: 0, linked: 0, images: 0, value: false });
       continue;
     }
     const at = sections[sections.length - 1];

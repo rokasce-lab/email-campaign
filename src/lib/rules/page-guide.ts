@@ -72,16 +72,68 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
       { write: "A colour for one kind of product update", because: "The app knows only transactional and marketing, so a finer rule is not applied." },
     ],
   },
+  voice: {
+    where: "Shown to the copy AI, word for word, for this product's campaigns, in place of the voice charter in Settings.",
+    how: "Make a heading named “Voice” (or “Tone of voice”) and write how the copy should sound under it, as sentences or a list. Everything under it, down to the next heading of the same size, is read as written, up to 4,000 characters. Links are not opened, and a table under it is read only as examples.",
+    example: [
+      "Voice",
+      "Start with the most important words. One value per email.",
+      "- Say what the reader keeps, not what they lose.",
+      "- No exclamation marks in subjects.",
+    ],
+    reads: { voice: "Start with the most important words. One value per email.\n- Say what the reader keeps, not what they lose.\n- No exclamation marks in subjects." },
+    mistakes: [
+      { write: "“See the copy guide” with a link", because: "The app never opens links, so the AI is told nothing. Write the guidance on the page." },
+      { write: "The voice in bold text instead of a heading", because: "Another bold line ends the section, so only part of it is read. Use a real heading." },
+    ],
+  },
+  visualGuidance: {
+    where: "Shown to the image AI, word for word, for this product's campaigns, in place of the visual rules in Settings.",
+    how: "Make a heading named “Visual guidance” and write what the visuals should be under it. Everything under it, down to the next heading of the same size, is read as written, up to 4,000 characters. Pictures are not read; describe in words what they show.",
+    example: [
+      "Visual guidance",
+      "The visual shows the email's one benefit, simply and accurately.",
+      "- No small details: it must read well on a phone.",
+      "- Keep the button's colour out of the visual.",
+    ],
+    reads: { visualGuidance: "The visual shows the email's one benefit, simply and accurately.\n- No small details: it must read well on a phone.\n- Keep the button's colour out of the visual." },
+    mistakes: [
+      { write: "Only a screenshot of a good visual", because: "The app can't read pictures. Describe what makes it good in words." },
+      { write: "Rules for the email layout, such as spacing or fonts", because: "Those are built into each product's email template; the image AI only makes the picture." },
+    ],
+  },
+  examples: {
+    where: "Shown beside the voice or the visual guidance: copy examples to the copy AI, visual examples to the image AI.",
+    how: "Make a table whose first row names the columns Topic, Good, Not this and Why; Not this and Why can be left empty. Put it under a heading that says what it is for: a table under “Visual examples” or “Visual guidance” is for visuals, any other is for copy. Describe a visual in words. Every row needs a topic and a good example, or the page can't be saved.",
+    example: [
+      "Copy examples",
+      "Topic | Good | Not this | Why",
+      "Subject line | Your VPN ends in 3 days | LAST CHANCE!!! | Say what happens, calmly.",
+      "Opening | You've been protected for 2 years. Keep it going. | We noticed you haven't renewed. |",
+      "Visual examples",
+      "Topic | Good | Not this | Why",
+      "Hero | A phone on a café table with a calm shield glowing above it | A hacker in a hoodie | Show the benefit, not the threat.",
+    ],
+    reads: {
+      examples: [
+        { kind: "copy", topic: "Subject line", good: "Your VPN ends in 3 days", notThis: "LAST CHANCE!!!", why: "Say what happens, calmly." },
+        { kind: "copy", topic: "Opening", good: "You've been protected for 2 years. Keep it going.", notThis: "We noticed you haven't renewed.", why: "" },
+        { kind: "visual", topic: "Hero", good: "A phone on a café table with a calm shield glowing above it", notThis: "A hacker in a hoodie", why: "Show the benefit, not the threat." },
+      ],
+    },
+    mistakes: [
+      { write: "A row with a topic and no good example", because: "The AI learns most from the good one, so the page can't be saved until each row has it." },
+      { write: "Examples in a list instead of a table", because: "The app reads examples only from a table with a Good column." },
+    ],
+  },
 };
 
 /** Topics people keep on these pages that the app does not read from them, with where the app gets them instead. */
 export const NOT_READ = [
-  { id: "copy", label: "Copy rules", names: /\b(copy|tone|voice)\b/i, instead: "The copy AI follows the voice charter in Settings." },
   { id: "claims", label: "Claims", names: /\bclaim|competitor|benefit/i, instead: "The app has one list of banned phrases for every product, in Settings under Guardrails." },
   { id: "notes", label: "Notes and disclaimers", names: /note|disclaimer/i, instead: "A note on the page is not added to emails. Disclaimer texts are kept in Settings." },
   { id: "badges", label: "Badges", names: /badge/i, instead: "The NordVPN badges are built into its email template. NordPass emails go without one." },
   { id: "app", label: "App messages", names: /app message|in-app|modal|fullscreen|notification|push|content card|banner/i, instead: "App message types and sizes are built into the app." },
-  { id: "visuals", label: "Visual rules", names: /visual|design|brandbook|technical rules|text or symbols/i, instead: "The image AI follows the visual rules in Settings. Image sizes are built into the app." },
   { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours, these are built into each product's email template." },
 ] as const;
 
@@ -90,6 +142,26 @@ export type NotReadId = (typeof NOT_READ)[number]["id"];
 /** The topic a heading is about: the first that matches, most specific first. */
 export const topicOf = (heading: string) => NOT_READ.find((t) => t.names.test(heading)) ?? null;
 
+/**
+ * The headings the voice and the visual guidance are read from, word for word.
+ * Only these exact names, so a page's other copy or design notes are not sent
+ * to the AI by accident.
+ */
+export const GUIDANCE_HEADINGS = {
+  voice: /^(?:(?:copy\s+)?voice(?:\s+(?:and|&)\s+tone)?|tone\s+of\s+voice)$/i,
+  visualGuidance: /^visual\s+(?:guidance|guidelines)$/i,
+} as const;
+
+/** An examples table under a heading like this is for visuals; any other is for copy. */
+export const VISUAL_EXAMPLES = /visual/i;
+
 /** Whether a heading announces something the app does read, so it is not listed as ignored. */
-const READ_HEADINGS: Record<RuleSection, RegExp> = { naming: /naming/i, footerBlocks: /footer/i, buttonColours: /^button|^colou?rs?\W*$/i };
+const READ_HEADINGS: Record<RuleSection, RegExp> = {
+  naming: /naming/i,
+  footerBlocks: /footer/i,
+  buttonColours: /^button|^colou?rs?\W*$/i,
+  voice: GUIDANCE_HEADINGS.voice,
+  visualGuidance: GUIDANCE_HEADINGS.visualGuidance,
+  examples: /\bexamples?$/i,
+};
 export const isReadHeading = (heading: string): boolean => RULE_SECTIONS.some((s) => READ_HEADINGS[s].test(heading.trim()));

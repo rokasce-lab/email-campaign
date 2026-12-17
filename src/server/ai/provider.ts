@@ -1,6 +1,7 @@
 import type { BriefPayload } from "@/lib/schemas/brief";
 import type { BlockKind } from "@/lib/schemas/blocks";
 import type { CopyDraftPackage } from "@/lib/schemas/copy-draft";
+import type { RuleExample } from "@/lib/rules/team-rules";
 import type { Limits } from "@/server/guardrails/lint";
 
 /**
@@ -60,7 +61,10 @@ export type OtherSend = {
 
 export type GenerateRequest = {
   brief: BriefPayload;
+  /** The product's voice from its page, or the voice charter in Settings when no page gives one. */
   voiceCharter: string;
+  /** Good and not-this copy examples from the product's page, shown beside the voice. */
+  copyExamples?: RuleExample[];
   /**
    * The limits the model is told about — read from the same `settings` row that
    * lint enforces. Previously the prompt interpolated a compile-time constant

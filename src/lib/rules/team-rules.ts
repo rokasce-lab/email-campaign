@@ -4,7 +4,9 @@ import { teamRuleStates, type RuleStates } from "./rule-states";
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
  * Confluence later) and kept as data the app checks against. Each section is
- * replaced as a whole when a page that covers it is imported.
+ * replaced as a whole when a page that covers it is imported. The voice, the
+ * visual guidance and the examples are not checked: they are what the copy and
+ * image AI are shown, in place of the texts in Settings.
  *
  * A naming part has a kind from a fixed list rather than a free pattern: the
  * page says what a part is ("Year and Q - 25Q2"), the app owns how that is
@@ -41,13 +43,38 @@ export const buttonColours = z
   .refine((c) => c.transactional !== null || c.marketing !== null, "A button colour needs at least one kind of email.");
 export type ButtonColours = z.infer<typeof buttonColours>;
 
-export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours"] as const;
+/**
+ * How the copy or the visuals should be, in the page's own words. Read as
+ * written, never summarised, and capped so one page cannot crowd out the rest
+ * of a prompt.
+ */
+export const GUIDANCE_MAX = 4000;
+export const guidanceText = z.string().trim().min(1).max(GUIDANCE_MAX);
+
+/** One row of a page's examples table, kept as written. */
+export const EXAMPLE_TEXT_MAX = 600;
+export const EXAMPLES_MAX = 40;
+const exampleText = z.string().trim().max(EXAMPLE_TEXT_MAX);
+export const ruleExample = z.object({
+  /** "copy" goes to the copy AI, "visual" (a picture described in words) to the image AI. */
+  kind: z.enum(["copy", "visual"]),
+  topic: exampleText.min(1),
+  good: exampleText.min(1),
+  notThis: exampleText.default(""),
+  why: exampleText.default(""),
+});
+export type RuleExample = z.infer<typeof ruleExample>;
+
+export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours", "voice", "visualGuidance", "examples"] as const;
 export type RuleSection = (typeof RULE_SECTIONS)[number];
 
 export const SECTION_LABELS: Record<RuleSection, string> = {
   naming: "Braze naming rules",
   footerBlocks: "Footer content blocks",
   buttonColours: "Button colours",
+  voice: "Copy voice",
+  visualGuidance: "Visual guidance",
+  examples: "Good and not-this examples",
 };
 
 /** A product as the new-campaign picker lists it: a row of the workstreams table. */
@@ -108,6 +135,9 @@ export const rulesProposal = z.object({
   naming: namingRules.nullable().default(null),
   footerBlocks: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).nullable().default(null),
   buttonColours: buttonColours.nullable().default(null),
+  voice: guidanceText.nullable().default(null),
+  visualGuidance: guidanceText.nullable().default(null),
+  examples: z.array(ruleExample).max(EXAMPLES_MAX).nullable().default(null),
 });
 export type RulesProposal = z.infer<typeof rulesProposal>;
 
@@ -168,19 +198,38 @@ export function parseTeamRules(stored: unknown, products: Product[]): TeamRules 
   return parsed.success ? parsed.data : null;
 }
 
-/** The rules one campaign is checked against. */
-export type ProductRules = { naming: NamingRules | null; footerBlocks: string[]; buttonColours: ButtonColours | null };
+/** The rules one campaign is checked against, and the guidance its copy and visuals are written with. */
+export type ProductRules = {
+  naming: NamingRules | null;
+  footerBlocks: string[];
+  buttonColours: ButtonColours | null;
+  voice: string | null;
+  visualGuidance: string | null;
+  examples: RuleExample[];
+};
 
-/** A product's own rules, with the rules for all products filling each section, and each button colour, it leaves out. */
+/**
+ * A product's own rules, with the rules for all products filling each section,
+ * and each button colour, it leaves out. Examples are filled like the colours,
+ * by kind: a product page with only copy examples still gets the visual ones
+ * the General page gives.
+ */
 export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
   const all = rules.all;
   const own = productId ? rules.products[productId] : undefined;
   const transactional = own?.buttonColours?.transactional ?? all.buttonColours?.transactional ?? null;
   const marketing = own?.buttonColours?.marketing ?? all.buttonColours?.marketing ?? null;
+  const examples = (kind: RuleExample["kind"]) => {
+    const mine = (own?.examples ?? []).filter((e) => e.kind === kind);
+    return mine.length ? mine : (all.examples ?? []).filter((e) => e.kind === kind);
+  };
   return {
     naming: own?.naming ?? all.naming,
     footerBlocks: own?.footerBlocks?.length ? own.footerBlocks : (all.footerBlocks ?? []),
     buttonColours: transactional || marketing ? { transactional, marketing } : null,
+    voice: own?.voice ?? all.voice,
+    visualGuidance: own?.visualGuidance ?? all.visualGuidance,
+    examples: [...examples("copy"), ...examples("visual")],
   };
 }
 

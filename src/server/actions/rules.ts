@@ -29,8 +29,9 @@ import { pageFromConfluence, pageFromPdf } from "@/server/rules/sources";
 import { logEvent } from "@/server/workflow/engine";
 
 /**
- * Importing the team's rules: a page is read by the AI into a proposal, an
- * admin reviews it beside what the app has, and only a saved proposal changes
+ * Importing the team's rules: a page is read into a proposal (by the AI, and
+ * for the voice, visual guidance and examples from its headings and tables),
+ * an admin reviews it beside what the app has, and only a saved proposal changes
  * anything. A page replaces only the sections it covers, for the products it
  * is for: its title names them ("Knowledge base (Pass)") and the admin confirms.
  */
@@ -137,6 +138,9 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
         naming: covered.includes("naming") && proposal.naming ? withOptionalFrom(proposal.naming, had.naming) : had.naming,
         footerBlocks: covered.includes("footerBlocks") ? proposal.footerBlocks : had.footerBlocks,
         buttonColours: covered.includes("buttonColours") ? proposal.buttonColours : had.buttonColours,
+        voice: covered.includes("voice") ? proposal.voice : had.voice,
+        visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
+        examples: covered.includes("examples") ? proposal.examples : had.examples,
       }),
       sources: [
         ...current.sources.filter((s) => s.scope !== scope || !covered.includes(s.section)),
@@ -330,7 +334,8 @@ export async function checkAllRulePages(): Promise<{ ok: true; pages: PageCheck[
     }
     const scope = scopeFromTitle(page.title, known);
     const inUse = scope ? setOf(current, scope) : null;
-    const same = inUse && covers(proposal.proposal).every((s) => sameAsInUse(inUse, proposal.proposal, s));
+    // A page with something to fix is never settled, or its problems would not be shown again.
+    const same = inUse && proposal.problems.length === 0 && covers(proposal.proposal).every((s) => sameAsInUse(inUse, proposal.proposal, s));
     if (same) {
       await recordPageCheck(page.id, page);
       pages.push({ ...page, status: "same" });

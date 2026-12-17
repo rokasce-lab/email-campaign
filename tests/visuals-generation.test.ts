@@ -436,6 +436,30 @@ describe("the team's visual rules in the image prompt", () => {
     m.provider.__setImageProviderForTests(null);
   });
 
+  it("hands the describer the product's visual guidance and examples from its page, in place of the rules in Settings", async () => {
+    const { setConfig } = await import("@/server/config");
+    const { NO_RULES } = await import("@/lib/rules/team-rules");
+    const product = (await m.db.query.campaigns.findFirst({ where: (c, { eq }) => eq(c.id, campaignId) }))!.workstreamId;
+    const hero = { kind: "visual", topic: "Hero", good: "A calm shield over a phone", notThis: "A hacker in a hoodie", why: "" };
+    await setConfig("visualRules", RULES, userId);
+    await setConfig("teamRules", { products: { [product]: { visualGuidance: "This product's visuals.", examples: [hero, { ...hero, kind: "copy" }] } } }, userId);
+    const given: Array<{ rules: string; examples: unknown }> = [];
+    m.provider.__setImageProviderForTests(recordingProvider([]));
+    m.describe.__setDescriberForTests(async (input) => {
+      given.push({ rules: input.visualRules, examples: input.examples });
+      return { prompt: "A phone on a table.", meta: { model: "fake", inputTokens: 1, outputTokens: 1, costUsdMicros: 0, latencyMs: 1 } };
+    });
+    await m.gen.generateVisual({ assetId: heroId, actorId: userId, direction: "A phone", referenceAssetIds: [] });
+    await setConfig("teamRules", NO_RULES, userId);
+    await m.gen.generateVisual({ assetId: heroId, actorId: userId, direction: "A phone", referenceAssetIds: [] });
+    expect(given).toEqual([
+      { rules: "This product's visuals.", examples: [hero] },
+      { rules: RULES, examples: [] },
+    ]);
+    m.describe.__setDescriberForTests(undefined);
+    m.provider.__setImageProviderForTests(null);
+  });
+
   it("tells both prompt paths to leave badges out without drawing a box for them", async () => {
     const asked: string[] = [];
     m.provider.__setImageProviderForTests(recordingProvider(asked));

@@ -6,7 +6,7 @@ import { db } from "@/server/db";
 import { workstreams } from "@/server/db/schema";
 import { listKnowledgePages } from "@/server/knowledge/confluence";
 import { pageReport, type PageReport } from "@/server/rules/page-check";
-import { propose, type RuleImport } from "@/server/rules/reading";
+import { NO_SET, propose, type RuleImport } from "@/server/rules/reading";
 import { pageFromConfluence } from "@/server/rules/sources";
 
 /**
@@ -46,6 +46,6 @@ export async function checkKnowledgePage(id: string): Promise<{ ok: true; report
     getConfig(),
     db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug }).from(workstreams),
   ]);
-  const found = reading.ok ? reading : { proposal: { naming: null, footerBlocks: null, buttonColours: null }, problems: [] };
+  const found = reading.ok ? reading : { proposal: NO_SET, problems: [] };
   return { ok: true, report: pageReport({ title: page.title, html: page.content.html, origin: page.origin }, found, teamRules, products) };
 }
