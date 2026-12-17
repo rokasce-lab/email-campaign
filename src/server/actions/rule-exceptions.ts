@@ -20,9 +20,10 @@ import { currentBrief } from "@/server/actions/copy";
 
 /**
  * Setting a guardrail aside on one campaign: an override lets one blocking
- * finding through, a skip says a rule does not apply to this campaign. Each
- * needs a one-line reason, is given by a named person who may move the
- * campaign on, and is written with its event in one transaction. The copy's
+ * finding through, a dismissal records that a warning was read and let stand,
+ * a skip says a rule does not apply to this campaign. Each is given by a named
+ * person who may move the campaign on, with a one-line reason (optional for a
+ * dismissal), and is written with its event in one transaction. The copy's
  * findings are re-checked straight after, so the gate and the screens see it.
  */
 
@@ -38,6 +39,10 @@ const parseReason = (value: unknown): string => {
   if (!parsed.success) throw userError(parsed.error.issues[0]?.message ?? "Say why in one line.");
   return parsed.data;
 };
+
+/** A dismissal's reason: none is fine, and is kept as an empty one. */
+const parseOptionalReason = (value: unknown): string =>
+  value === undefined || value === null || (typeof value === "string" && !value.trim()) ? "" : parseReason(value);
 
 /** The person may move this campaign on from where it stands; refused in their words otherwise. */
 async function requireAdvance(campaignId: string, user: SessionUser): Promise<void> {
@@ -114,6 +119,58 @@ export async function overrideFinding(args: {
   return { findings };
 }
 
+/**
+ * Records that one warning was read and let stand: the rule on this item's
+ * field, for the field's text as it is now. The warning stays on screen,
+ * marked with who dismissed it; editing that field brings it back unmarked.
+ */
+export async function dismissFinding(args: {
+  contentItemId: string;
+  versionId: string;
+  rule: string;
+  fieldPath: string | null;
+  reason?: string | null;
+}): Promise<{ findings: LintFinding[] }> {
+  const user = await requireUser();
+  const item = await db.query.contentItems.findFirst({ where: eq(contentItems.id, args.contentItemId) });
+  if (!item) throw userError("Content item not found");
+  await requireAdvance(item.campaignId, user);
+  const why = parseOptionalReason(args.reason);
+  if (!item.currentVersionId || item.currentVersionId !== args.versionId) throw userError(STALE);
+  const version = await db.query.contentVersions.findFirst({ where: eq(contentVersions.id, item.currentVersionId) });
+  if (!version) throw userError(STALE);
+  const path = args.fieldPath || null;
+  const finding = (version.lint ?? []).find((f) => f.rule === args.rule && (f.fieldPath ?? null) === path && f.level === "warn" && !f.override);
+  if (!finding) throw userError("That warning is no longer on this copy. Reload to see its current findings.");
+  if (finding.dismissed) throw userError("That warning is already dismissed. Reload to see its current findings.");
+
+  db.transaction((tx) => {
+    const row = tx
+      .insert(ruleExceptions)
+      .values({
+        campaignId: item.campaignId,
+        kind: "dismiss",
+        rule: args.rule,
+        contentItemId: item.id,
+        fieldPath: path,
+        fieldHash: fieldHash(version.payload, path),
+        reason: why,
+        createdBy: user.id,
+      })
+      .returning({ id: ruleExceptions.id })
+      .get();
+    insertEvent(tx, {
+      campaignId: item.campaignId,
+      actorId: user.id,
+      type: "rule.dismissed",
+      payload: { exceptionId: row.id, rule: args.rule, contentItemId: item.id, fieldPath: path, versionId: version.id, reason: why },
+    });
+  });
+  const findings = (await relint(item.campaignId, item.id))[item.id] ?? [];
+  revalidatePath(`/campaigns/${item.campaignId}`, "layout");
+  return { findings };
+}
+
 /** Says a rule does not apply to this campaign: its findings are silenced on every item of it, and only it. */
 export async function skipRule(args: { campaignId: string; rule: string; reason: string }): Promise<{ findings: Relinted }> {
   const user = await requireUser();
@@ -152,7 +209,7 @@ export async function skipRule(args: { campaignId: string; rule: string; reason:
   return { findings };
 }
 
-/** Takes an override or a skip back; the findings it set aside return on the re-check. */
+/** Takes an override, a dismissal or a skip back; the findings it set aside return on the re-check. */
 export async function withdrawRuleException(id: string): Promise<{ findings: Relinted }> {
   const user = await requireUser();
   const row = await db.query.ruleExceptions.findFirst({ where: eq(ruleExceptions.id, id) });
@@ -172,28 +229,29 @@ export async function withdrawRuleException(id: string): Promise<{ findings: Rel
       payload: { exceptionId: id, kind: row.kind, rule: row.rule, contentItemId: row.contentItemId, fieldPath: row.fieldPath },
     });
   });
-  const findings = await relint(row.campaignId, row.kind === "override" ? row.contentItemId : null);
+  const findings = await relint(row.campaignId, row.kind === "skip" ? null : row.contentItemId);
   revalidatePath(`/campaigns/${row.campaignId}`, "layout");
   return { findings };
 }
 
 export type RuleExceptionView = {
   id: string;
-  kind: "override" | "skip";
+  kind: "override" | "dismiss" | "skip";
   rule: string;
   ruleLabel: string;
-  /** Overrides: the item and field, as people know them. */
+  /** Overrides and dismissals: the item and field, as people know them. */
   itemLabel: string | null;
   contentItemId: string | null;
   fieldPath: string | null;
+  /** Empty for a dismissal given without one. */
   reason: string;
   byName: string;
   createdAt: Date;
-  /** An override whose field has changed since: it applies to nothing now. */
+  /** An override or dismissal whose field has changed since: it applies to nothing now. */
   lapsed: boolean;
 };
 
-/** A campaign's overrides and skips still in force, newest first, for the screens that show findings and sign-offs. */
+/** A campaign's overrides, dismissals and skips still in force, newest first, for the screens that show findings and sign-offs. */
 export async function ruleExceptionsFor(campaignId: string): Promise<RuleExceptionView[]> {
   await requireUser();
   const [rows, items, brief] = await Promise.all([
@@ -223,7 +281,7 @@ export async function ruleExceptionsFor(campaignId: string): Promise<RuleExcepti
       reason: row.reason,
       byName,
       createdAt: row.createdAt,
-      lapsed: row.kind === "override" && (!version || fieldHash(version.payload, row.fieldPath) !== row.fieldHash),
+      lapsed: row.kind !== "skip" && (!version || fieldHash(version.payload, row.fieldPath) !== row.fieldHash),
     });
   }
   return views;

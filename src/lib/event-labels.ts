@@ -122,10 +122,12 @@ export function describeEvent(type: string, payload: unknown, actor: string | nu
       return "The AI draft was rejected because it changed a field a person had locked";
     case "rule.overridden":
       return `${who} overrode “${ruleLabel(str(p.rule))}”${p.fieldPath ? ` on ${fieldLabel(str(p.fieldPath)).toLowerCase()}` : ""}: ${str(p.reason)}`;
+    case "rule.dismissed":
+      return `${who} dismissed the warning “${ruleLabel(str(p.rule))}”${p.fieldPath ? ` on ${fieldLabel(str(p.fieldPath)).toLowerCase()}` : ""}${p.reason ? `: ${str(p.reason)}` : ""}`;
     case "rule.skipped":
       return `${who} set “${ruleLabel(str(p.rule))}” as not applying to this campaign: ${str(p.reason)}`;
     case "rule.exception_withdrawn":
-      return `${who} withdrew the ${p.kind === "skip" ? "skip" : "override"} of “${ruleLabel(str(p.rule))}”`;
+      return `${who} withdrew the ${p.kind === "skip" ? "skip" : p.kind === "dismiss" ? "dismissal" : "override"} of “${ruleLabel(str(p.rule))}”`;
     case "settings.updated":
       return `${who} changed the ${str(p.key)} setting`;
     case "example.promoted":

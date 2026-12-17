@@ -8,8 +8,8 @@ import { BANNED, campaignAtPreview, goodCopy, loadMods, seedPeople, type Mods, t
 /**
  * The noise report and the review-comment summary, over campaigns driven
  * through the real server actions against a real database. Only Next's
- * request context is mocked; comments with reason codes, which the app no
- * longer asks for, and rows from long ago are written straight to the tables.
+ * request context is mocked; comments with reason codes and rows from long
+ * ago are written straight to the tables.
  */
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-rule-reports-"));
 process.env.DATA_DIR = dir;
@@ -111,6 +111,7 @@ describe("the noise report", () => {
       product: "NordVPN",
       fired: 1,
       campaigns: 1,
+      dismissed: 0,
       // Overridden, so it reads as a warning at the sign-off, but it is counted as the override.
       signedOffPast: 0,
       overridden: 1,
@@ -185,7 +186,7 @@ describe("the review-comment summary", () => {
     expect(rows.find((r) => r.month === month(LONG_AGO))).toMatchObject({ product: "NordPass", total: 1, counts: { factual: 1 } });
   });
 
-  it("counts a comment written through the app, which carries no reason, as other", async () => {
+  it("counts a comment written through the app with no reason picked as other", async () => {
     await actAs("admin");
     const { addComment } = await import("@/server/actions/comments");
     await addComment({ campaignId: passCampaign, targetType: "content_version", targetId: (await itemOf(passCampaign)).currentVersionId!, body: "Shorter, please." });
