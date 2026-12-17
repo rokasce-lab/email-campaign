@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { teamRuleStates, type RuleStates } from "./rule-states";
 
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
@@ -120,6 +121,8 @@ export const teamRules = z.object({
       z.array(ruleSource),
     )
     .default([]),
+  /** Each guardrail rule's state, set by an admin (Admin → Guardrails); none in a save from before. */
+  ruleStates: teamRuleStates,
 });
 export type TeamRules = z.infer<typeof teamRules>;
 
@@ -180,6 +183,12 @@ export function rulesFor(rules: TeamRules, productId: string | null | undefined)
     buttonColours: transactional || marketing ? { transactional, marketing } : null,
   };
 }
+
+/** The rule states one campaign is checked with: its product's own, with those for all products filling the rules it leaves unset. */
+export const ruleStatesFor = (rules: TeamRules, productId: string | null | undefined): RuleStates => ({
+  ...rules.ruleStates.all,
+  ...(productId ? rules.ruleStates.products[productId] : undefined),
+});
 
 export const NO_RULES: TeamRules = teamRules.parse({});
 

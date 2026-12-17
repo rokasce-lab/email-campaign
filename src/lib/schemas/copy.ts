@@ -32,6 +32,12 @@ export const lintFinding = z.object({
   fieldPath: z.string().optional(),
   /** Offending substring, so the UI can highlight it rather than just complain. */
   span: z.string().optional(),
+  /**
+   * Set when a named person overrode this blocking finding on its campaign
+   * (server/guardrails/exceptions.ts). It then reads as a warning and holds
+   * nothing, until the field's text changes.
+   */
+  override: z.object({ id: z.string(), by: z.string(), reason: z.string(), at: z.string() }).optional(),
 });
 export type LintFinding = z.infer<typeof lintFinding>;
 

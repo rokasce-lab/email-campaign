@@ -5,6 +5,7 @@ import { Note } from "@/components/note";
 import { SelectField } from "@/components/select-field";
 import { Textarea } from "@aurora-reactkit/components/textarea";
 import { Button } from "@aurora-reactkit/components/button";
+import { Input } from "@aurora-reactkit/components/input";
 import { useEffect, useMemo, useState } from "react";
 import { fieldLabel } from "@/lib/field-labels";
 import { blankPayload } from "@/lib/schemas/blank";
@@ -16,6 +17,8 @@ import { suggestionsForItem } from "@/server/actions/ai";
 import { addQuotableFact } from "@/server/actions/campaigns";
 import type { CommentView } from "@/server/actions/comments";
 import { saveCopyVersion, setItemStatus } from "@/server/actions/copy";
+import { overrideFinding, skipRule } from "@/server/actions/rule-exceptions";
+import { ruleLabel } from "@/lib/rules/rule-states";
 import type { Rederived } from "@/server/copy/rederive";
 import { CommentThread } from "@/components/comment-thread";
 import { EmailFields, FieldCommentContext, NotificationFields } from "@/components/copy-fields";
@@ -40,6 +43,7 @@ export function ItemEditor({
   versions,
   onDirtyChange,
   canEditBrief,
+  canSetAside = false,
   deal,
   inReview,
   generating,
@@ -61,6 +65,8 @@ export function ItemEditor({
   versions: VersionRow[];
   onDirtyChange: (dirty: boolean) => void;
   canEditBrief: boolean;
+  /** The viewer may move the campaign on, and so may override a finding or skip its rule. */
+  canSetAside?: boolean;
   deal: CampaignSpec["details"]["deal"] | null;
   inReview: boolean;
   /** A draft is being written; saving now would race it. */
@@ -103,6 +109,14 @@ export function ItemEditor({
     setLint(item.lint);
   }
   const newerSaved = shownVersionId !== item.versionId;
+  // Findings re-checked without a new version (an override or skip withdrawn
+  // elsewhere on the page) replace the shown ones the same way.
+  const storedLint = JSON.stringify(item.lint);
+  const [shownLint, setShownLint] = useState(storedLint);
+  if (shownLint !== storedLint && !dirty) {
+    setShownLint(storedLint);
+    setLint(item.lint);
+  }
 
   const save = () =>
     run(async () => {
@@ -152,6 +166,30 @@ export function ItemEditor({
         : null,
     [canComment, fields],
   );
+  // Overriding a finding or skipping its rule always carries the person's reason.
+  const [settingAside, setSettingAside] = useState<{ finding: LintFinding; kind: "override" | "skip" } | null>(null);
+  const [asideReason, setAsideReason] = useState("");
+  const aside = useAction();
+  const setAside = () =>
+    aside.run(async () => {
+      if (!settingAside) return;
+      const { finding, kind } = settingAside;
+      if (kind === "override") {
+        const result = await overrideFinding({
+          contentItemId: item.id,
+          versionId: item.versionId ?? "",
+          rule: finding.rule,
+          fieldPath: finding.fieldPath ?? null,
+          reason: asideReason,
+        });
+        setLint(result.findings);
+      } else {
+        const result = await skipRule({ campaignId, rule: finding.rule, reason: asideReason });
+        setLint(result.findings[item.id] ?? []);
+      }
+      setSettingAside(null);
+      setAsideReason("");
+    });
   const fails = lint.filter((l) => l.level === "fail").length;
   const openComments = comments.filter((c) => !c.resolvedAt).length;
   const addFact = (value: string) =>
@@ -318,7 +356,64 @@ export function ItemEditor({
                   Re-checked on every save, whether the copy was typed or generated.
                   Blocking findings stop the campaign advancing.
                 </p>
-                <LintList findings={lint} addFact={canEditBrief ? { deal, onAdd: addFact } : undefined} />
+                <LintList
+                  findings={lint}
+                  addFact={canEditBrief ? { deal, onAdd: addFact } : undefined}
+                  setAside={
+                    canSetAside && !dirty && !newerSaved
+                      ? {
+                          onOverride: (finding) => setSettingAside({ finding, kind: "override" }),
+                          onSkip: (finding) => setSettingAside({ finding, kind: "skip" }),
+                        }
+                      : undefined
+                  }
+                />
+                {settingAside && (
+                  <form
+                    className="mt-2 space-y-2 rounded-sm border border-secondary bg-primary p-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setAside();
+                    }}
+                  >
+                    <label className="block bodyXsMedium">
+                      {settingAside.kind === "override"
+                        ? `Why may “${ruleLabel(settingAside.finding.rule)}” be let through here?`
+                        : `Why does “${ruleLabel(settingAside.finding.rule)}” not apply to this campaign?`}
+                      <Input
+                        size="sm" wrapperClassName="mt-1"
+                        required
+                        autoFocus
+                        maxLength={300}
+                        value={asideReason}
+                        onChange={(e) => setAsideReason(e.target.value)}
+                        placeholder={
+                          settingAside.kind === "override"
+                            ? "One line, e.g. legal approved this wording for the renewal campaign."
+                            : "One line, e.g. this campaign has no offer, so there is no price to quote."
+                        }
+                      />
+                    </label>
+                    <p className="bodyXs text-tertiary">
+                      {settingAside.kind === "override"
+                        ? "Your name and reason are recorded and shown to reviewers. Editing this field brings the finding back."
+                        : "Silences this rule on every item of this campaign only. Your name and reason are recorded and shown to reviewers."}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button loading={aside.pending} startLoader type="submit" variant="accent" appearance="outline" size="sm" disabled={aside.pending || !asideReason.trim()}>
+                        {aside.pending ? "Saving…" : settingAside.kind === "override" ? "Override" : "Doesn’t apply here"}
+                      </Button>
+                      <Button type="button" variant="neutral" appearance="outline" size="sm" disabled={aside.pending} onClick={() => setSettingAside(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                    {aside.error && (
+                      <p role="alert" className="bodyXs text-critical">
+                        {aside.error}
+                      </p>
+                    )}
+                  </form>
+                )}
                 {factNote && (
                   <Note tone="accent" className="mt-2">{factNote}</Note>
                 )}

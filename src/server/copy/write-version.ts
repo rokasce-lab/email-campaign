@@ -4,6 +4,8 @@ import { briefs, briefVersions, campaigns, contentItems, contentVersions, discla
 import { userError } from "@/server/user-error";
 import { getConfig } from "@/server/config";
 import { runGuardrails } from "@/server/guardrails";
+import { activeExceptions, applyExceptions } from "@/server/guardrails/exceptions";
+import { ruleStatesFor } from "@/lib/rules/team-rules";
 import { applyMove } from "@/server/workflow/engine";
 import { insertEvent } from "@/server/workflow/event-row";
 import { planRevert, type MovePlan } from "@/server/workflow/moves";
@@ -175,10 +177,11 @@ export async function relintCurrentVersion(item: typeof contentItems.$inferSelec
  * The guardrail findings for one payload in one cell, against the brief as it
  * stands now. Shared by every version write and by the re-check that runs when
  * retention adds a value to the fact sheet — lint is derived from the brief,
- * so it can be recomputed without writing a new version.
+ * so it can be recomputed without writing a new version. The rule states are
+ * the campaign's product's, and the campaign's overrides and skips apply.
  */
 export async function lintFor(args: {
-  item: { touchpointKey: string; variantKey: string; channel: string };
+  item: { id: string; campaignId: string; touchpointKey: string; variantKey: string; channel: string };
   payload: CopyPayload;
   brief: BriefPayload;
 }): Promise<LintFinding[]> {
@@ -188,6 +191,7 @@ export async function lintFor(args: {
   const activeDisclaimers = await db.query.disclaimers.findMany({
     where: eq(disclaimers.active, true),
   });
+  const campaign = await db.query.campaigns.findFirst({ where: eq(campaigns.id, args.item.campaignId) });
 
   // Guardrails run against the fact sheet for THIS cell, not the campaign's.
   // Early Renewal's verticals quote different prices, so a flat sheet would let
@@ -196,7 +200,7 @@ export async function lintFor(args: {
   const block = tp?.blocks.find((b) => b.kind === args.payload.channel);
   const templateKey = tp?.templateKey || args.brief.templateKey;
 
-  return runGuardrails(
+  const findings = runGuardrails(
     args.payload,
     cellFacts,
     {
@@ -213,8 +217,13 @@ export async function lintFor(args: {
       lexicons: config.lexicons,
       tokenAllowlist: config.tokenAllowlist,
       knownDisclaimerIds: activeDisclaimers.map((d) => d.id),
+      ruleStates: ruleStatesFor(config.teamRules, campaign?.workstreamId),
     },
   );
+  return applyExceptions(findings, await activeExceptions(args.item.campaignId), {
+    contentItemId: args.item.id,
+    payload: args.payload,
+  });
 }
 
 /**

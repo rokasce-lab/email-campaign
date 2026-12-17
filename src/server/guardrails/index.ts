@@ -5,6 +5,11 @@
  * `fail` blocks the state transition. `warn` requires an explicit, recorded
  * dismissal. Order is cheap-to-expensive so the common case short-circuits on
  * structure before anything scans text.
+ *
+ * An admin can set a rule's state (lib/rules/rule-states.ts): `off` drops its
+ * findings, `advise` makes them warnings, `block` makes them failures. A rule
+ * with no state set keeps the level its checker gives, so with none set the
+ * findings are exactly what they were before states existed.
  */
 import type { BriefFacts } from "@/lib/schemas/brief";
 import type { CopyPayload, LintFinding } from "@/lib/schemas/copy";
@@ -26,6 +31,7 @@ import {
 } from "./lint";
 import { checkCopyLinks, checkUrlRef, checkUrls } from "./urls";
 import { parseCopyLinks, withLinkLabels } from "@/lib/copy-links";
+import type { RuleStates } from "@/lib/rules/rule-states";
 
 export type GuardrailConfig = {
   limits: Limits;
@@ -33,6 +39,8 @@ export type GuardrailConfig = {
   tokenAllowlist: string[];
   /** Disclaimer IDs that currently exist and are active. */
   knownDisclaimerIds: string[];
+  /** The states an admin set, resolved for the campaign's product; a rule not in it keeps its checker's level. */
+  ruleStates: RuleStates;
 };
 
 export const DEFAULT_CONFIG: GuardrailConfig = {
@@ -40,6 +48,7 @@ export const DEFAULT_CONFIG: GuardrailConfig = {
   lexicons: DEFAULT_LEXICONS,
   tokenAllowlist: DEFAULT_TOKEN_ALLOWLIST,
   knownDisclaimerIds: [],
+  ruleStates: {},
 };
 
 /** Phrases that mean someone is writing legal text by hand (§6.4 rule 4). */
@@ -241,7 +250,7 @@ export function runGuardrails(
     );
   }
 
-  return dedupe(findings);
+  return withRuleStates(dedupe(findings), cfg.ruleStates);
 }
 
 function checkDisclaimer(
@@ -307,6 +316,18 @@ function dedupe(findings: LintFinding[]): LintFinding[] {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
+  });
+}
+
+/** Each finding at the level its rule's state gives it; unchanged, the same array, when no state is set. */
+function withRuleStates(findings: LintFinding[], states: RuleStates): LintFinding[] {
+  if (Object.keys(states).length === 0) return findings;
+  return findings.flatMap((f): LintFinding[] => {
+    const state = states[f.rule];
+    if (!state) return [f];
+    if (state === "off") return [];
+    const level = state === "block" ? "fail" : "warn";
+    return [f.level === level ? f : { ...f, level }];
   });
 }
 
