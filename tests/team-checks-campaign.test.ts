@@ -11,7 +11,8 @@ import { campaignAtPreview, goodCopy, loadMods, seedPeople, status, type Mods, t
  * good example beside the finding, blocks only once an admin sets it to, and
  * then lets the campaign through on a named override or skip like any rule.
  * The product's banned phrases from the page take the place of the ones in
- * Settings. Through the real server actions against a real database; only
+ * Settings. The rules preview and the noise report know the check by its rule
+ * id and name. Through the real server actions against a real database; only
  * Next's request context is mocked.
  */
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-team-checks-"));
@@ -93,6 +94,43 @@ describe("a team check on a campaign", () => {
     expect(findings.some((f) => f.rule === "banned_phrase"), "Settings' “guaranteed” is not this product's list").toBe(false);
   });
 
+  it("is in the preview of a rules change: set to block, and a new check a page brings", async () => {
+    await actAs("admin");
+    const blocking = await m.rules.previewRulesChange({ kind: "states", scope: ids.vpn, states: { [RULE]: "block" } });
+    if (!blocking.ok) throw new Error(blocking.error);
+    expect(blocking.impact.targets.map((t) => [t.name, t.rules])).toEqual([
+      ["Team Checks", [{ rule: RULE, label: "No lifetime promises", newly: 0, stopped: 0, nowBlocking: 1, nowAdvising: 0 }]],
+    ]);
+
+    const page = await m.rules.previewRulesChange({
+      kind: "import",
+      title: "Guardrails (VPN)",
+      origin: { kind: "confluence", pageId: "500", version: 2 },
+      scope: ids.vpn,
+      proposal: {
+        checks: [
+          {
+            id: "team:name-the-loved-ones",
+            name: "Name the loved ones",
+            kind: "mustContain",
+            field: "subject",
+            values: ["family"],
+            good: "Safety for your family",
+            notThis: "Safety for you",
+          },
+        ],
+      },
+    });
+    if (!page.ok) throw new Error(page.error);
+    // The page's checks take the place of the ones saved, so the lifetime check stops and the new one fires.
+    expect(page.impact.targets.map((t) => t.rules.map((r) => [r.label, r.newly, r.stopped]))).toEqual([
+      [
+        ["Name the loved ones", 1, 0],
+        ["No lifetime promises", 0, 1],
+      ],
+    ]);
+  });
+
   it("uses the product's banned phrases from the page in place of the ones in Settings", async () => {
     await actAs("retention");
     const findings = await save(goodCopy({ paragraph: "It gives you peace of mind, sharing only what everyone has agreed to share, and nothing beyond that." }));
@@ -134,5 +172,21 @@ describe("a team check on a campaign", () => {
     );
     const skipped = await m.db.query.events.findFirst({ where: (e, { eq }) => eq(e.type, "rule.skipped") });
     expect(describeEvent(skipped!.type, skipped!.payload, "Rita")).toBe("Rita set “No lifetime promises” as not applying to this campaign: A lifetime-deal campaign.");
+  });
+
+  it("is counted in the noise report under its name", async () => {
+    await actAs("admin");
+    const { ruleNoiseReport } = await import("@/server/actions/rule-reports");
+    expect((await ruleNoiseReport(90)).find((r) => r.rule === RULE)).toEqual({
+      rule: RULE,
+      label: "No lifetime promises",
+      productId: ids.vpn,
+      product: "NordVPN",
+      fired: 1,
+      campaigns: 1,
+      signedOffPast: 0,
+      overridden: 1,
+      skipped: 1,
+    });
   });
 });

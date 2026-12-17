@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { errorMessage } from "@/lib/error-message";
 import { useConfirm } from "@/components/dialog";
 import { SectionBody } from "@/components/rule-section";
+import { RulesImpactPreview } from "@/components/rules-impact";
 import type { RuleImport } from "@/server/rules/reading";
 import {
   namingProblems,
@@ -16,6 +17,8 @@ import {
   scopeFromTitle,
   sectionHeld,
   scopeLabel,
+  slotKitsFor,
+  templateSlotProblems,
   type Product,
   SECTION_LABELS,
   type RuleScope,
@@ -121,6 +124,7 @@ const EMPTY: RulesProposal = {
   voice: null,
   visualGuidance: null,
   examples: null,
+  templateSlots: null,
   bannedPhrases: null,
   warningPhrases: null,
   allowedLinks: null,
@@ -130,6 +134,12 @@ const EMPTY: RulesProposal = {
 };
 
 type Proposal = Extract<RuleImport, { ok: true }>;
+
+/** What stops a reading being saved for these products: its own problems, and template slots their email template doesn't have. */
+const problemsFor = (proposal: Proposal, scope: RuleScope | "", products: Product[]): string[] => [
+  ...proposal.problems,
+  ...(scope && proposal.proposal.templateSlots ? templateSlotProblems(proposal.proposal.templateSlots, slotKitsFor(scope, products)) : []),
+];
 
 /** One page's reading beside the rules in use, for the admin to save or discard. */
 function ProposalReview({
@@ -159,6 +169,7 @@ function ProposalReview({
   const setScope = onScope ?? setOwn;
   const label = (s: RuleScope) => scopeLabel(s, products);
   const setOf = (s: RuleScope) => (s === "all" ? rules.all : (rules.products[s] ?? EMPTY));
+  const problems = problemsFor(proposal, scope, products);
 
   return (
     <div className="space-y-3 rounded-sm border border-secondary p-3">
@@ -195,16 +206,19 @@ function ProposalReview({
           </div>
         </div>
       ))}
-      {[...proposal.problems, ...(error ? [error] : [])].map((p) => (
+      {[...problems, ...(error ? [error] : [])].map((p) => (
         <p key={p} role="alert" className="bodyXs text-critical">
           {p}
         </p>
       ))}
+      <RulesImpactPreview
+        change={scope ? { kind: "import", title: proposal.title, origin: proposal.origin, proposal: proposal.proposal, scope } : null}
+      />
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           variant="accent" size="sm"
-          disabled={pending || proposal.problems.length > 0 || scope === ""}
+          disabled={pending || problems.length > 0 || scope === ""}
           onClick={() =>
             start(async () => {
               const out = await saveTeamRules({ title: proposal.title, origin: proposal.origin, proposal: proposal.proposal, scope });
@@ -241,7 +255,7 @@ function CheckAllPages({ rules, products }: { rules: TeamRules; products: Produc
   const [saved, setSaved] = useState<Record<string, string>>({});
   const [scopes, setScopes] = useState<Record<string, RuleScope | "">>({});
   const waiting = (pages ?? []).flatMap((p) => (p.status === "proposal" && !saved[p.id] ? [{ ...p, proposal: p.proposal }] : []));
-  const ready = waiting.filter((p) => scopes[p.id] && p.proposal.problems.length === 0);
+  const ready = waiting.filter((p) => scopes[p.id] && problemsFor(p.proposal, scopes[p.id], products).length === 0);
 
   const saveAll = () =>
     start(async () => {
@@ -353,7 +367,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });
@@ -383,6 +397,7 @@ function RulesHistory({ versions }: { versions: RulesVersion[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<number | null>(null);
   if (versions.length === 0)
     return <p className="bodyXs text-tertiary">No changes recorded yet. Each change to the rules from now on is kept here.</p>;
   const current = versions[0].versionNo;
@@ -409,6 +424,7 @@ function RulesHistory({ versions }: { versions: RulesVersion[] }) {
                     setError(null);
                     const out = await restoreTeamRules(v.versionNo);
                     if (!out.ok) return setError(out.error);
+                    setPreviewing(null);
                     router.refresh();
                   })
                 }
@@ -416,9 +432,25 @@ function RulesHistory({ versions }: { versions: RulesVersion[] }) {
                 Restore
               </Button>
             )}
+            {v.versionNo !== current && (
+              <Button
+                type="button"
+                variant="neutral" appearance="outline" size="sm"
+                disabled={pending}
+                onClick={() => setPreviewing(previewing === v.versionNo ? null : v.versionNo)}
+              >
+                {previewing === v.versionNo ? "Hide preview" : "Preview"}
+              </Button>
+            )}
           </li>
         ))}
       </ol>
+      {previewing !== null && (
+        <div className="space-y-1">
+          <p className="bodyXsMedium">Restoring version {previewing}:</p>
+          <RulesImpactPreview key={previewing} change={{ kind: "restore", versionNo: previewing }} auto />
+        </div>
+      )}
       {error && (
         <p role="alert" className="bodyXs text-critical">
           {error}

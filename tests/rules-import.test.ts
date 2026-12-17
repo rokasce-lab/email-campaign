@@ -207,8 +207,8 @@ describe("importing the team's rules", () => {
       },
       products,
     )!;
-    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, voice: null, visualGuidance: null, examples: null, ...NO_LISTS });
-    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours, voice: null, visualGuidance: null, examples: null, ...NO_LISTS } });
+    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, voice: null, visualGuidance: null, examples: null, templateSlots: null, ...NO_LISTS });
+    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours, voice: null, visualGuidance: null, examples: null, templateSlots: null, ...NO_LISTS } });
     expect(flat.sources.map((s) => s.scope)).toEqual(["all", "p-vpn", "all"]);
 
     const bySender = parseTeamRules(
@@ -242,7 +242,7 @@ describe("importing the team's rules", () => {
     };
     const rules = parseTeamRules(stored, [{ id: "p-pass", name: "NordPass", slug: "nordpass" }])!;
     expect(rules).not.toBeNull();
-    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button, voice: null, visualGuidance: null, examples: [], ...NO_LISTS, checks: [] });
+    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button, voice: null, visualGuidance: null, examples: [], templateSlots: {}, ...NO_LISTS, checks: [] });
     expect(rules.sources.map((s) => s.section)).toEqual(["buttonColours"]);
   });
 

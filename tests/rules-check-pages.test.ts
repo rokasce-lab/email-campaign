@@ -211,6 +211,7 @@ describe("removing every rule to start again", () => {
       voice: null,
       visualGuidance: null,
       examples: null,
+      templateSlots: null,
       bannedPhrases: null,
       warningPhrases: null,
       allowedLinks: null,

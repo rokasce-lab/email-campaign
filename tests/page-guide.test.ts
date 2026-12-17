@@ -16,6 +16,7 @@ const NONE: RulesProposal = {
   voice: null,
   visualGuidance: null,
   examples: null,
+  templateSlots: null,
   bannedPhrases: null,
   warningPhrases: null,
   allowedLinks: null,

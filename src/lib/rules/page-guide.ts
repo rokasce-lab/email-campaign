@@ -126,6 +126,28 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
       { write: "Examples in a list instead of a table", because: "The app reads examples only from a table with a Good column." },
     ],
   },
+  templateSlots: {
+    where: "Sets the named places in the product's email template: the badge, the default footer, and the content blocks it can leave out. Structure, spacing and fonts stay in the template.",
+    how: "Add a table with two columns, Slot and Value, and one row per slot. Write the slot's name and one of the values it takes, as below; a footer is the Braze content block's name. The app reads the table from the Confluence page itself, not from a PDF export.",
+    example: [
+      "Slot | Value",
+      "Badge | Personal offer",
+      "Default footer | V-footer-general-without-socials_LOC",
+      "V-Asian_Fonts_Pack_LOC | Left out",
+    ],
+    reads: {
+      templateSlots: [
+        { slot: "badge", value: "personal_offer" },
+        { slot: "footer", value: "V-footer-general-without-socials_LOC" },
+        { slot: "block:V-Asian_Fonts_Pack_LOC", value: "left_out" },
+      ],
+    },
+    mistakes: [
+      { write: "A badge on the NordPass page", because: "The NordPass template has no badge design, so the page can't be saved with one." },
+      { write: "“Logo: the white one”, or a colour", because: "Only the slots the template names can be set. A new layout or logo is built into the template by a developer." },
+      { write: "NordVPN's default footer on the General page", because: "Every product without its own then gets it." },
+    ],
+  },
   bannedPhrases: {
     where: "Looked for in every line of this product's copy, in place of the banned phrases in Settings. A banned phrase holds the campaign until the copy changes or someone overrides it with a reason.",
     how: "Make a table whose first row names a “Banned phrases” column, and write one phrase in each row. Other columns, such as Why, are for people. A product's own list takes the place of the General page's.",
@@ -232,9 +254,9 @@ export const RULE_GUIDES: Record<RuleSection, RuleGuide> = {
 export const NOT_READ = [
   { id: "claims", label: "Claims", names: /\bclaim|competitor|benefit/i, instead: "Claims written as text are not read. List the phrases copy must never use in a Banned phrases table, or write a check with a good and a not-this example." },
   { id: "notes", label: "Notes and disclaimers", names: /note|disclaimer/i, instead: "A note on the page is not added to emails. Disclaimer texts are kept in Settings; a Disclaimer wording table lists the wording only a disclaimer may carry." },
-  { id: "badges", label: "Badges", names: /badge/i, instead: "The NordVPN badges are built into its email template. NordPass emails go without one." },
+  { id: "badges", label: "Badges", names: /badge/i, instead: "A product's default badge is set in its Template slots table, from the badges built into its email template. NordPass emails go without one." },
   { id: "app", label: "App messages", names: /app message|in-app|modal|fullscreen|notification|push|content card|banner/i, instead: "App message types are built into the app. Push lengths can be set in a Limits table." },
-  { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours, these are built into each product's email template." },
+  { id: "layout", label: "Spacing, colours and logo", names: /spacing|colou?r|logo|font|template/i, instead: "Apart from button colours and the Template slots table (badge, default footer, optional content blocks), these are built into each product's email template." },
 ] as const;
 
 export type NotReadId = (typeof NOT_READ)[number]["id"];
@@ -263,6 +285,7 @@ const READ_HEADINGS: Record<RuleSection, RegExp> = {
   voice: GUIDANCE_HEADINGS.voice,
   visualGuidance: GUIDANCE_HEADINGS.visualGuidance,
   examples: /\bexamples?$/i,
+  templateSlots: /\bslots?\b/i,
   bannedPhrases: /^banned\s+(?:phrases|words|claims)$/i,
   warningPhrases: /^(?:warning|spam)\s+(?:phrases|words)$/i,
   allowedLinks: /^allowed\s+(?:links|sites|urls)$/i,

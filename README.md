@@ -108,7 +108,9 @@ rule can be marked as not applying to one campaign, with a reason. A product's
 knowledge-base page can give its own banned and warning phrases, allowed links,
 disclaimer wording and limits (each inside a range the app owns) in place of
 the ones in Settings, and the team's own checks, which advise until an admin
-sets them to block.
+sets them to block. Before a rules change is saved, its effect on the open
+campaigns and the gold examples can be previewed; Admin → Reports counts how
+often each rule fires and is set aside, and what reviewers comment on.
 
 **Review.** Field-anchored comments with one-click reason codes
 (`tone | too-salesy | length | factual | structure | angle | legal | other`). A

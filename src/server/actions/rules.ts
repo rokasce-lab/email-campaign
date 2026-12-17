@@ -8,6 +8,7 @@ import {
   NO_RULES,
   parseTeamRules,
   type RuleScope,
+  type RuleSource,
   type RulesProposal as RuleSet,
   RULE_SECTIONS,
   ruleOrigin,
@@ -15,9 +16,11 @@ import {
   scopeLabel,
   SECTION_LABELS,
   rulesProposal,
+  slotKitsFor,
+  templateSlotProblems,
   type TeamRules,
 } from "@/lib/rules/team-rules";
-import { isGuardrailRule, isTeamRuleId, RULE_STATE_LABELS, RULE_STATES, ruleLabel, type RuleState } from "@/lib/rules/rule-states";
+import { isGuardrailRule, isTeamRuleId, RULE_STATE_LABELS, RULE_STATES, ruleLabel, type RuleState, type RuleStates } from "@/lib/rules/rule-states";
 import { checkExampleProblems } from "@/lib/rules/team-checks";
 import { desc, eq } from "drizzle-orm";
 import { requireRole } from "@/server/auth";
@@ -28,6 +31,7 @@ import { confluenceConfig, listKnowledgePages } from "@/server/knowledge/conflue
 import { covers, propose, ruleContentOf, type RuleImport, sameAsInUse, setOf, withOptionalFrom } from "@/server/rules/reading";
 import { allowedLink } from "@/server/rules/check-tables";
 import { pageFromConfluence, pageFromPdf } from "@/server/rules/sources";
+import { rulesImpact, type RulesImpact } from "@/server/rules/impact";
 import { logEvent } from "@/server/workflow/engine";
 
 /**
@@ -69,7 +73,7 @@ export async function proposeRulesFromConfluence(pasted: string): Promise<RuleIm
 
 const saveInput = z.object({ title: z.string().min(1), origin: ruleOrigin, proposal: rulesProposal, scope: z.string().min(1) });
 
-const products = () => db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug }).from(workstreams);
+const products = () => db.select({ id: workstreams.id, name: workstreams.name, slug: workstreams.slug, templateKit: workstreams.templateKit }).from(workstreams);
 
 const withSet = (rules: TeamRules, scope: RuleScope, set: RuleSet): TeamRules =>
   scope === "all" ? { ...rules, all: set } : { ...rules, products: { ...rules.products, [scope]: set } };
@@ -121,6 +125,33 @@ async function knownScope(scope: string): Promise<boolean> {
   return scope === "all" || (await products()).some((p) => p.id === scope);
 }
 
+/** The rules with a page's proposal in place of the sections it covers, for its products. */
+function withProposal(current: TeamRules, scope: RuleScope, proposal: RuleSet, source: Omit<RuleSource, "section" | "scope">): TeamRules {
+  const covered = covers(proposal);
+  const had = setOf(current, scope);
+  return {
+    ...withSet(current, scope, {
+      naming: covered.includes("naming") && proposal.naming ? withOptionalFrom(proposal.naming, had.naming) : had.naming,
+      footerBlocks: covered.includes("footerBlocks") ? proposal.footerBlocks : had.footerBlocks,
+      buttonColours: covered.includes("buttonColours") ? proposal.buttonColours : had.buttonColours,
+      voice: covered.includes("voice") ? proposal.voice : had.voice,
+      visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
+      examples: covered.includes("examples") ? proposal.examples : had.examples,
+      templateSlots: covered.includes("templateSlots") ? proposal.templateSlots : had.templateSlots,
+      bannedPhrases: covered.includes("bannedPhrases") ? proposal.bannedPhrases : had.bannedPhrases,
+      warningPhrases: covered.includes("warningPhrases") ? proposal.warningPhrases : had.warningPhrases,
+      allowedLinks: covered.includes("allowedLinks") ? proposal.allowedLinks : had.allowedLinks,
+      disclaimerWording: covered.includes("disclaimerWording") ? proposal.disclaimerWording : had.disclaimerWording,
+      checks: covered.includes("checks") ? proposal.checks : had.checks,
+      limits: covered.includes("limits") ? proposal.limits : had.limits,
+    }),
+    sources: [
+      ...current.sources.filter((s) => s.scope !== scope || !covered.includes(s.section)),
+      ...covered.map((section) => ({ section, scope, ...source })),
+    ],
+  };
+}
+
 /** Puts a reviewed proposal in place of the sections it covers. */
 export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
   const user = await requireRole("admin");
@@ -139,32 +170,13 @@ export async function saveTeamRules(input: unknown): Promise<RulesSaved> {
   if (problems.length) return { ok: false, error: problems.join(" ") };
 
   if (!(await knownScope(scope))) return { ok: false, error: "That product is no longer in the list. Reload the page and choose again." };
+  // Checked here, against the product chosen, because the same page can be saved for another product than its title names.
+  const slotProblems = proposal.templateSlots ? templateSlotProblems(proposal.templateSlots, slotKitsFor(scope, await products())) : [];
+  if (slotProblems.length) return { ok: false, error: slotProblems.join(" ") };
   const covered = covers(proposal);
   const importedAt = new Date().toISOString();
   const summary = `"${title}": ${covered.map((s) => SECTION_LABELS[s].toLowerCase()).join(", ")} for ${scopeLabel(scope, await products())}.`;
-  const written = writeRules(user.id, summary, (current) => {
-    const had = setOf(current, scope);
-    return {
-      ...withSet(current, scope, {
-        naming: covered.includes("naming") && proposal.naming ? withOptionalFrom(proposal.naming, had.naming) : had.naming,
-        footerBlocks: covered.includes("footerBlocks") ? proposal.footerBlocks : had.footerBlocks,
-        buttonColours: covered.includes("buttonColours") ? proposal.buttonColours : had.buttonColours,
-        voice: covered.includes("voice") ? proposal.voice : had.voice,
-        visualGuidance: covered.includes("visualGuidance") ? proposal.visualGuidance : had.visualGuidance,
-        examples: covered.includes("examples") ? proposal.examples : had.examples,
-        bannedPhrases: covered.includes("bannedPhrases") ? proposal.bannedPhrases : had.bannedPhrases,
-        warningPhrases: covered.includes("warningPhrases") ? proposal.warningPhrases : had.warningPhrases,
-        allowedLinks: covered.includes("allowedLinks") ? proposal.allowedLinks : had.allowedLinks,
-        disclaimerWording: covered.includes("disclaimerWording") ? proposal.disclaimerWording : had.disclaimerWording,
-        checks: covered.includes("checks") ? proposal.checks : had.checks,
-        limits: covered.includes("limits") ? proposal.limits : had.limits,
-      }),
-      sources: [
-        ...current.sources.filter((s) => s.scope !== scope || !covered.includes(s.section)),
-        ...covered.map((section) => ({ section, scope, title, origin, importedAt, importedBy: user.name })),
-      ],
-    };
-  });
+  const written = writeRules(user.id, summary, (current) => withProposal(current, scope, proposal, { title, origin, importedAt, importedBy: user.name }));
   if ("error" in written) return { ok: false, error: written.error };
   const { version } = written;
   if (origin.kind === "confluence") await recordPageCheck(origin.pageId, { title, version: origin.version });
@@ -205,6 +217,14 @@ export async function saveNamingOptional(input: unknown): Promise<RulesSaved> {
   return { ok: true, version };
 }
 
+/** The rules with one scope's states replaced as a whole. */
+function withStates(rules: TeamRules, scope: RuleScope, states: Record<string, RuleState>): TeamRules {
+  if (scope === "all") return { ...rules, ruleStates: { ...rules.ruleStates, all: states } };
+  // A product with no states of its own is left out, as a product with no imported rules is.
+  const others = Object.fromEntries(Object.entries(rules.ruleStates.products).filter(([id]) => id !== scope));
+  return { ...rules, ruleStates: { ...rules.ruleStates, products: Object.keys(states).length ? { ...others, [scope]: states } : others } };
+}
+
 const statesInput = z.object({ scope: z.string().min(1), states: z.record(z.string(), z.enum(RULE_STATES)) });
 
 /**
@@ -235,12 +255,7 @@ export async function saveRuleStates(input: unknown): Promise<RulesSaved> {
   const summary = `Rule states for ${scopeLabel(scope, await products())}: ${changes
     .map((c) => `${ruleLabel(c.rule)} ${c.to ? RULE_STATE_LABELS[c.to].toLowerCase() : scope === "all" ? "back to its default" : "as for all products"}`)
     .join("; ")}.`;
-  const written = writeRules(user.id, summary, (rules) => {
-    if (scope === "all") return { ...rules, ruleStates: { ...rules.ruleStates, all: states } };
-    // A product with no states of its own is left out, as a product with no imported rules is.
-    const others = Object.fromEntries(Object.entries(rules.ruleStates.products).filter(([id]) => id !== scope));
-    return { ...rules, ruleStates: { ...rules.ruleStates, products: Object.keys(states).length ? { ...others, [scope]: states } : others } };
-  });
+  const written = writeRules(user.id, summary, (rules) => withStates(rules, scope, states));
   if ("error" in written) return { ok: false, error: written.error };
   const { version } = written;
   await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", ruleStates: changes, scope, version } });
@@ -262,21 +277,65 @@ export async function listTeamRulesVersions(limit = 30): Promise<RulesVersion[]>
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }
 
+/** An earlier version's rules, as Restore would put them back. */
+async function versionRules(versionNo: unknown): Promise<{ versionNo: number; rules: TeamRules } | { error: string }> {
+  const n = z.number().int().positive().safeParse(versionNo);
+  if (!n.success) return { error: "That is not a version number." };
+  const [row] = await db.select().from(teamRulesVersions).where(eq(teamRulesVersions.versionNo, n.data)).limit(1);
+  if (!row) return { error: `There is no version ${n.data}.` };
+  const rules = parseTeamRules(row.rules, await products());
+  if (!rules) return { error: `Version ${n.data} can't be read, so it can't be restored.` };
+  return { versionNo: n.data, rules };
+}
+
 /** Puts an earlier version's rules back, as a new version, so the restore can itself be undone. */
 export async function restoreTeamRules(versionNo: unknown): Promise<RulesSaved> {
   const user = await requireRole("admin");
-  const n = z.number().int().positive().safeParse(versionNo);
-  if (!n.success) return { ok: false, error: "That is not a version number." };
-  const [row] = await db.select().from(teamRulesVersions).where(eq(teamRulesVersions.versionNo, n.data)).limit(1);
-  if (!row) return { ok: false, error: `There is no version ${n.data}.` };
-  const rules = parseTeamRules(row.rules, await products());
-  if (!rules) return { ok: false, error: `Version ${n.data} can't be read, so it can't be restored.` };
-  const written = writeRules(user.id, `Restored version ${n.data}.`, () => rules);
+  const read = await versionRules(versionNo);
+  if ("error" in read) return { ok: false, error: read.error };
+  const written = writeRules(user.id, `Restored version ${read.versionNo}.`, () => read.rules);
   if ("error" in written) return { ok: false, error: written.error };
   const { version } = written;
-  await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", restored: n.data, version } });
+  await logEvent({ actorId: user.id, type: "settings.updated", payload: { key: "teamRules", restored: read.versionNo, version } });
   revalidatePath("/admin");
   return { ok: true, version };
+}
+
+/** A change to the rules not yet saved: a page's proposal, one scope's states, or an earlier version put back. */
+const changeInput = z.discriminatedUnion("kind", [
+  saveInput.extend({ kind: z.literal("import") }),
+  statesInput.extend({ kind: z.literal("states") }),
+  z.object({ kind: z.literal("restore"), versionNo: z.number() }),
+]);
+export type RulesChange =
+  | ({ kind: "import" } & z.input<typeof saveInput>)
+  | { kind: "states"; scope: RuleScope; states: RuleStates }
+  | { kind: "restore"; versionNo: number };
+
+export type RulesPreview = { ok: true; impact: RulesImpact } | { ok: false; error: string };
+
+/**
+ * What a change would do to the open campaigns and the gold examples, worked
+ * out from the rules as they are now with the change applied as its save
+ * would apply it. Nothing is written; the save never waits on this.
+ */
+export async function previewRulesChange(input: unknown): Promise<RulesPreview> {
+  await requireRole("admin");
+  const parsed = changeInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That change is not in the expected form. Reload the page and try again." };
+  const change = parsed.data;
+  const current = (await getConfig()).teamRules;
+  let proposed: TeamRules;
+  if (change.kind === "restore") {
+    const read = await versionRules(change.versionNo);
+    if ("error" in read) return { ok: false, error: read.error };
+    proposed = read.rules;
+  } else if (change.kind === "states") {
+    proposed = withStates(current, change.scope, change.states);
+  } else {
+    proposed = withProposal(current, change.scope, change.proposal, { title: change.title, origin: change.origin, importedAt: "", importedBy: "" });
+  }
+  return { ok: true, impact: await rulesImpact(proposed) };
 }
 
 /**

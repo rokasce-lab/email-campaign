@@ -13,6 +13,7 @@ import { NO_TABLES, readCheckTables } from "./check-tables";
 import { rulesExtractor } from "./extract";
 import { NO_GUIDANCE, readGuidance } from "./guidance";
 import type { RulePage } from "./sources";
+import { readTemplateSlots } from "./template-slots";
 
 export type RuleImport =
   | {
@@ -26,19 +27,25 @@ export type RuleImport =
     }
   | { ok: false; error: string; noRules?: true };
 
-/** What the AI, and for a Confluence page the page's own headings and tables, give, checked but not saved. */
+/**
+ * What the AI, and for a Confluence page the page's own headings and tables,
+ * give, checked but not saved. Whether the template slots fit a product's
+ * template depends on who the page is for, so that is checked where the
+ * product is chosen.
+ */
 export async function propose(page: RulePage): Promise<RuleImport> {
   const read = await rulesExtractor()(page);
   if (!read.ok) return { ok: false, error: read.error };
   const guidance = page.content.type === "html" ? readGuidance(page.content.html) : NO_GUIDANCE;
   const tables = page.content.type === "html" ? readCheckTables(page.content.html) : NO_TABLES;
-  const p: RulesProposal = { ...NO_SET, ...read.proposal, ...guidance.found, ...tables.found };
+  const templateSlots = page.content.type === "html" ? readTemplateSlots(page.content.html) : null;
+  const p: RulesProposal = { ...NO_SET, ...read.proposal, ...guidance.found, templateSlots, ...tables.found };
   // A page whose only examples or checks are all refused has something to fix, not nothing to read.
   if (covers(p).length === 0 && guidance.problems.length === 0 && tables.problems.length === 0)
     return {
       ok: false,
       noRules: true,
-      error: `"${page.title}" holds none of the rules the app reads: naming, footer blocks, button colours, copy voice, visual guidance, examples, phrase lists, allowed links, checks or limits.`,
+      error: `"${page.title}" holds none of the rules the app reads: naming, footer blocks, button colours, copy voice, visual guidance, examples, template slots, phrase lists, allowed links, checks or limits.`,
     };
   return {
     ok: true,
@@ -60,6 +67,7 @@ export const NO_SET: RulesProposal = {
   voice: null,
   visualGuidance: null,
   examples: null,
+  templateSlots: null,
   bannedPhrases: null,
   warningPhrases: null,
   allowedLinks: null,
