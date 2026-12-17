@@ -1,0 +1,64 @@
+services:
+  app:
+    build: .
+    ports: ["3000:3000"]
+    volumes:
+      - data:/data
+    environment:
+      DATA_DIR: /data
+      # Every switch below has a long form (ai-enabled, tooluse-mode,
+      # nexos-gateway, runner-disabled, low-quality) because the deployment
+      # platform refuses environment values shorter than nine characters. The
+      # short forms still work locally; docs/RUNBOOK.md lists both columns.
+      #
+      # AI is off unless AI_ENABLED is on *and* a key is present. Those are the
+      # only two switches: the provider defaults to the Nexos gateway and the
+      # model to Claude Opus 5, so NEXOS_API_KEY is the whole of the setup.
+      # AI_MODEL overrides the model and takes either the gateway console's
+      # display name ("Claude Sonnet 5 (Trusted)") or the nexos_model_id behind
+      # it — `npm run ai:probe -- --list` prints both. Provider resolution is
+      # memoised per process: changing any of these needs a container restart.
+      AI_ENABLED: "${AI_ENABLED:-ai-disabled}"
+      AI_PROVIDER: "${AI_PROVIDER:-nexos-gateway}"
+      NEXOS_API_KEY: "${NEXOS_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      # Empty means "use the default", not "send an empty model name".
+      AI_MODEL: "${AI_MODEL:-}"
+      AI_BASE_URL: "${AI_BASE_URL:-}"
+      # Unset auto-detects from the key prefix; override only if that guesses
+      # wrong. AI_OUTPUT_MODE names where the output ladder starts; the rungs
+      # below it stay available as fallback. Unset, the driver learns which
+      # rungs this endpoint forwards. Set it to what `npm run ai:probe`
+      # reports — on Nexos that is `tooluse`.
+      AI_AUTH_STYLE: "${AI_AUTH_STYLE:-}"
+      # Pinned to tooluse: the gateway supports it, and an unpinned start
+      # spends the first two calls after every restart re-discovering that.
+      AI_OUTPUT_MODE: "${AI_OUTPUT_MODE:-tooluse-mode}"
+      # The copy-generation job runner starts with the server. Set to
+      # "runner-disabled" to run the web tier without it (tests do).
+      JOB_RUNNER: "${JOB_RUNNER:-runner-enabled}"
+      # Image generation goes through the gateway's /v1/images/generations.
+      # The model is addressed by its display name — "GPT Image 2" is the
+      # default and answers on this account even though GET /v1/models does
+      # not list it (GET /v1/models/all does). `npm run ai:probe -- --images`
+      # lists the image models and makes one small test image.
+      # AI_IMAGE_PROVIDER=placeholder exercises the flow with a labelled card;
+      # =openai uses OPENAI_API_KEY directly.
+      AI_IMAGE_PROVIDER: "${AI_IMAGE_PROVIDER:-nexos-gateway}"
+      AI_IMAGE_MODEL: "${AI_IMAGE_MODEL:-GPT Image 2}"
+      AI_IMAGE_QUALITY: "${AI_IMAGE_QUALITY:-medium-quality}"
+      # Only for AI_IMAGE_PROVIDER=openai, or an OpenAI-compatible host.
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      AI_IMAGE_BASE_URL: "${AI_IMAGE_BASE_URL:-}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@nordsec.com}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-changeme-now}"
+    # SQLite allows exactly one writer, so a rolling deploy that briefly runs
+    # two containers against one volume is the corruption case. Recreate only.
+    deploy:
+      replicas: 1
+      update_config:
+        order: stop-first
+    restart: unless-stopped
+
+volumes:
+  data:

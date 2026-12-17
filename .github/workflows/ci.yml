@@ -1,0 +1,22 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      # Golden HTML snapshots are the rendering regression suite — a failure
+      # here means the design-system output changed.
+      - run: npm test
+      - name: Migrations apply to a clean database
+        run: npm run db:migrate
+        env:
+          DATA_DIR: ./ci-data
+      - run: npm run build

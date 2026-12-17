@@ -1,0 +1,267 @@
+import { z } from "zod";
+
+/**
+ * The retention team's own rules, read from their pages (a PDF export today,
+ * Confluence later) and kept as data the app checks against. Each section is
+ * replaced as a whole when a page that covers it is imported.
+ *
+ * A naming part has a kind from a fixed list rather than a free pattern: the
+ * page says what a part is ("Year and Q - 25Q2"), the app owns how that is
+ * matched, so a reworded page cannot slip in a pattern nobody reviewed.
+ */
+
+export const PART_KINDS = ["oneOf", "literal", "word", "words", "yearQuarter", "month", "deal", "send"] as const;
+
+export const namingPart = z.object({
+  label: z.string().min(1),
+  kind: z.enum(PART_KINDS),
+  /** The allowed values for `oneOf`, the value for `literal`. */
+  values: z.array(z.string().min(1)).default([]),
+  optional: z.boolean(),
+  /** "email" parts (the send, DP) are only in template names, not in the campaign name. */
+  scope: z.enum(["campaign", "email"]),
+  note: z.string().default(""),
+});
+export type NamingPart = z.infer<typeof namingPart>;
+
+export const namingRules = z.object({
+  parts: z.array(namingPart).min(1),
+  /** Full template names from the page, which the parts must accept. */
+  examples: z.array(z.string().min(1)).default([]),
+});
+export type NamingRules = z.infer<typeof namingRules>;
+
+const hex = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/)
+  .transform((s) => s.toUpperCase());
+export const buttonColours = z
+  .object({ transactional: hex.nullable().default(null), marketing: hex.nullable().default(null) })
+  .refine((c) => c.transactional !== null || c.marketing !== null, "A button colour needs at least one kind of email.");
+export type ButtonColours = z.infer<typeof buttonColours>;
+
+export const RULE_SECTIONS = ["naming", "footerBlocks", "buttonColours"] as const;
+export type RuleSection = (typeof RULE_SECTIONS)[number];
+
+export const SECTION_LABELS: Record<RuleSection, string> = {
+  naming: "Braze naming rules",
+  footerBlocks: "Footer content blocks",
+  buttonColours: "Button colours",
+};
+
+/** A product as the new-campaign picker lists it: a row of the workstreams table. */
+export type Product = { id: string; name: string; slug: string };
+
+/**
+ * Who a page's rules are for: "all", or a product's id. The team names its pages
+ * "Knowledge base (VPN)", "(Pass)" and "(General)": a product's rules apply to
+ * its campaigns, and "all" (General, or a page naming no product) fills what a
+ * product's own rules leave out.
+ */
+export type RuleScope = "all" | (string & {});
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The product a page's title names in brackets; "all" for General or none; null for a product not in the list. */
+export function scopeFromTitle(title: string, products: Product[]): RuleScope | null {
+  const named = [...title.matchAll(/\(([^)]+)\)/g)].map((m) => norm(m[1])).filter((t) => t && !["general", "all", "allproducts"].includes(t));
+  if (named.length === 0) return "all";
+  for (const t of named) {
+    const exact = products.find((p) => [norm(p.name), norm(p.slug)].some((n) => n === t || n === `nord${t}`));
+    const partial = t.length < 3 ? [] : products.filter((p) => norm(p.name).startsWith(t) || norm(p.name).endsWith(t));
+    const product = exact ?? (partial.length === 1 ? partial[0] : undefined);
+    if (product) return product.id;
+  }
+  return null;
+}
+
+/** Rules from an older save whose page named a product the list doesn't have: kept, applied to no campaign. */
+const UNMATCHED = "unmatched:";
+
+export const scopeLabel = (scope: RuleScope, products: Product[]): string =>
+  scope === "all"
+    ? "All products"
+    : scope.startsWith(UNMATCHED)
+      ? `Not matched to a product: "${scope.slice(UNMATCHED.length)}". Import the page again and choose who it is for.`
+      : (products.find((p) => p.id === scope)?.name ?? "A product no longer listed");
+
+/** Where a section came from: an uploaded export now, a Confluence page later. */
+export const ruleOrigin = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("pdf"), filename: z.string(), sha256: z.string() }),
+  z.object({ kind: z.literal("confluence"), pageId: z.string(), version: z.number().nullable() }),
+]);
+export type RuleOrigin = z.infer<typeof ruleOrigin>;
+
+export const ruleSource = z.object({
+  section: z.enum(RULE_SECTIONS),
+  scope: z.string().min(1),
+  title: z.string(),
+  origin: ruleOrigin,
+  importedAt: z.string(),
+  importedBy: z.string(),
+});
+export type RuleSource = z.infer<typeof ruleSource>;
+
+/** What one page yields: only the sections it covers. Also what one scope holds. */
+export const rulesProposal = z.object({
+  naming: namingRules.nullable().default(null),
+  footerBlocks: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).nullable().default(null),
+  buttonColours: buttonColours.nullable().default(null),
+});
+export type RulesProposal = z.infer<typeof rulesProposal>;
+
+export const teamRules = z.object({
+  all: rulesProposal.prefault({}),
+  products: z.record(z.string(), rulesProposal).default({}),
+  /** A source for a section the app no longer reads (email colours, until 11 Dec 2026) is dropped. */
+  sources: z
+    .preprocess(
+      (v) => (Array.isArray(v) ? v.filter((s) => RULE_SECTIONS.includes((s as { section?: never } | null)?.section as never)) : v),
+      z.array(ruleSource),
+    )
+    .default([]),
+});
+export type TeamRules = z.infer<typeof teamRules>;
+
+type Stored = Record<string, unknown> & { sources?: ({ section: RuleSection; title: string } & Record<string, unknown>)[] };
+
+/**
+ * Rules saved in an older shape: first one flat set, then one set per sender
+ * (nordvpn, nordpass). Each section moves to the product its page's title
+ * names, so the VPN page's colours stay with NordVPN.
+ */
+function upgrade(stored: unknown, products: Product[]): unknown {
+  if (!stored || typeof stored !== "object" || "products" in stored) return stored;
+  const old = stored as Stored;
+  const scopeOf = (title: string) => scopeFromTitle(title, products) ?? `${UNMATCHED}${title}`;
+  const SENDER_TITLE: Record<string, string> = { nordvpn: "(VPN)", nordpass: "(Pass)" };
+  const next = { all: {} as Record<string, unknown>, products: {} as Record<string, Record<string, unknown>>, sources: [] as unknown[] };
+  const put = (scope: RuleScope, section: RuleSection, value: unknown) => {
+    if (value == null || (Array.isArray(value) && value.length === 0)) return;
+    const set = scope === "all" ? next.all : (next.products[scope] ??= {});
+    set[section] ??= value;
+  };
+  if ("all" in old) {
+    for (const [key, set] of Object.entries(old)) {
+      if (key === "sources" || !set || typeof set !== "object") continue;
+      const scope = key === "all" ? "all" : scopeOf(SENDER_TITLE[key] ?? "");
+      for (const section of RULE_SECTIONS) put(scope, section, (set as Record<string, unknown>)[section]);
+    }
+    next.sources = (old.sources ?? []).map((s) => ({ ...s, scope: s.scope === "all" ? "all" : scopeOf(SENDER_TITLE[String(s.scope)] ?? s.title) }));
+    return next;
+  }
+  next.sources = (old.sources ?? []).map((s) => ({ ...s, scope: scopeOf(s.title) }));
+  for (const section of RULE_SECTIONS) {
+    const source = (next.sources as { section: RuleSection; scope: RuleScope }[]).find((s) => s.section === section);
+    put(source?.scope ?? "all", section, old[section]);
+  }
+  return next;
+}
+
+/** The stored rules, in any shape the app has saved; null when they can't be read. */
+export function parseTeamRules(stored: unknown, products: Product[]): TeamRules | null {
+  if (stored === undefined) return NO_RULES;
+  const parsed = teamRules.safeParse(upgrade(stored, products));
+  return parsed.success ? parsed.data : null;
+}
+
+/** The rules one campaign is checked against. */
+export type ProductRules = { naming: NamingRules | null; footerBlocks: string[]; buttonColours: ButtonColours | null };
+
+/** A product's own rules, with the rules for all products filling each section, and each button colour, it leaves out. */
+export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
+  const all = rules.all;
+  const own = productId ? rules.products[productId] : undefined;
+  const transactional = own?.buttonColours?.transactional ?? all.buttonColours?.transactional ?? null;
+  const marketing = own?.buttonColours?.marketing ?? all.buttonColours?.marketing ?? null;
+  return {
+    naming: own?.naming ?? all.naming,
+    footerBlocks: own?.footerBlocks?.length ? own.footerBlocks : (all.footerBlocks ?? []),
+    buttonColours: transactional || marketing ? { transactional, marketing } : null,
+  };
+}
+
+export const NO_RULES: TeamRules = teamRules.parse({});
+
+/* ------------------------------------------------------------------ naming */
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * One free token. A token shaped like a year-quarter or a month is never free
+ * text: it belongs to its own part, so "25Q5" cannot hide inside a campaign
+ * type, and the pattern has far fewer ways to split a name.
+ */
+const TOKEN = `(?!\\d{2}Q\\d(?![A-Za-z0-9]))(?!(?:${MONTHS.join("|")})(?![A-Za-z0-9]))[A-Za-z0-9]+`;
+
+/**
+ * What goes between parts, and between the words of a `words` part: the team
+ * writes both "V-Xsell-DedicatedIP-25Q2" and "V-Billings_26Q4_November". No
+ * token holds a separator, so where a name splits is fixed by its separators
+ * and the pattern only chooses which tokens belong to which part.
+ */
+const SEP = "[-_]";
+
+const PATTERN: Record<NamingPart["kind"], (p: NamingPart) => string> = {
+  oneOf: (p) => p.values.map(esc).join("|"),
+  literal: (p) => esc(p.values[0] ?? ""),
+  word: () => TOKEN,
+  words: () => `${TOKEN}(?:${SEP}${TOKEN})*`,
+  yearQuarter: () => "\\d{2}Q[1-4]",
+  month: () => MONTHS.join("|"),
+  deal: () => "\\d+[dwmy]\\d+(?:\\.\\d+)?",
+  send: () => "Main|Reminder-\\d+",
+};
+
+/** One anchored pattern for a name made of the parts in scope, joined by hyphens or underscores. */
+export function namePattern(rules: NamingRules, scope: "campaign" | "email"): RegExp {
+  const parts = rules.parts.filter((p) => scope === "email" || p.scope === "campaign");
+  // The separator goes on the side that is always there: after an optional
+  // part before the first required one, before every part after it.
+  const first = parts.findIndex((p) => !p.optional);
+  if (first < 0) return /^$/;
+  const body = parts
+    .map((p, i) => {
+      const value = `(?:${PATTERN[p.kind](p)})`;
+      if (i < first) return `(?:${value}${SEP})?`;
+      if (i === first) return value;
+      return p.optional ? `(?:${SEP}${value})?` : `${SEP}${value}`;
+    })
+    .join("");
+  return new RegExp(`^${body}$`);
+}
+
+/** How the rule reads, part by part: "Product name (V/P/L/NA) - …". */
+export const describeName = (rules: NamingRules, scope: "campaign" | "email"): string =>
+  rules.parts
+    .filter((p) => scope === "email" || p.scope === "campaign")
+    .map((p) => {
+      const closed = p.kind === "oneOf" || p.kind === "literal";
+      const values = p.values.length ? ` (${closed ? p.values.join("/") : `e.g. ${p.values.join(", ")}`})` : "";
+      return `${p.label}${values}${p.optional ? ", optional" : ""}`;
+    })
+    .join(" - ");
+
+/** The name a campaign's email template gets: the campaign name, the send, and DP when it is the DP version. */
+export const emailName = (campaignName: string, send: string, dp: boolean): string => {
+  const part = send.trim().replace(/\s+/g, "-");
+  // A 3-day campaign's one reminder is "Reminder"; the page numbers every reminder.
+  return [campaignName.trim(), part === "Reminder" ? "Reminder-1" : part, dp ? "DP" : ""].filter(Boolean).join("-");
+};
+
+/** Problems with a set of naming rules: a part that cannot match, or a page example the rules refuse. */
+export function namingProblems(rules: NamingRules): string[] {
+  const words = rules.parts.filter((p) => p.kind === "words").length;
+  const problems = [
+    ...rules.parts
+      .filter((p) => (p.kind === "oneOf" || p.kind === "literal") && p.values.length === 0)
+      .map((p) => `"${p.label}" lists no values.`),
+    ...(words > 1 ? [`Only one part can be several words; this page makes ${words} of them so.`] : []),
+    ...(rules.parts.some((p) => p.scope === "campaign" && !p.optional) ? [] : ["A campaign name needs at least one part that is not optional."]),
+    ...(rules.examples.length ? [] : ["The page gives no example name to check these rules against."]),
+  ];
+  if (problems.length) return problems;
+  const pattern = namePattern(rules, "email");
+  return rules.examples.filter((e) => !pattern.test(e)).map((e) => `The page's own example "${e}" does not follow these parts.`);
+}

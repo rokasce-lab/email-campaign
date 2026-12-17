@@ -1,0 +1,207 @@
+@import "@aurora-reactkit/foundations";
+
+/* Tailwind only sees the classes in files it is pointed at: add a line per Aurora component used. */
+@source "../../node_modules/@aurora-reactkit/components/dist/alert";
+@source "../../node_modules/@aurora-reactkit/components/dist/badge";
+@source "../../node_modules/@aurora-reactkit/components/dist/button";
+@source "../../node_modules/@aurora-reactkit/components/dist/checkbox";
+@source "../../node_modules/@aurora-reactkit/components/dist/chip";
+@source "../../node_modules/@aurora-reactkit/components/dist/icon";
+@source "../../node_modules/@aurora-reactkit/components/dist/input";
+@source "../../node_modules/@aurora-reactkit/components/dist/label";
+@source "../../node_modules/@aurora-reactkit/components/dist/modal";
+@source "../../node_modules/@aurora-reactkit/components/dist/radio-group";
+@source "../../node_modules/@aurora-reactkit/components/dist/select";
+@source "../../node_modules/@aurora-reactkit/components/dist/spinner";
+@source "../../node_modules/@aurora-reactkit/components/dist/table";
+@source "../../node_modules/@aurora-reactkit/components/dist/tabs";
+@source "../../node_modules/@aurora-reactkit/components/dist/textarea";
+
+/* Aurora asks for Inter but does not ship it; app/layout.tsx loads it under this name. */
+:root {
+  --font-inter: "Inter Variable", "Inter", "Helvetica Neue", "Helvetica", "Arial", sans-serif;
+}
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+/*
+ * In the base layer, so a utility on one element can still override either rule.
+ */
+@layer base {
+  /*
+   * Tailwind's reset gives every button the default arrow. Anything a person can
+   * press gets the pointer, whether or not it is an Aurora Button.
+   */
+  button:not(:disabled),
+  summary,
+  label:has([role="checkbox"]:not(:disabled), [role="radio"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  /*
+   * Keyboard focus shows on everything that takes it. Inputs keep their own ring
+   * (see .input:focus); this covers buttons, links, tabs, chips and checkboxes.
+   */
+  :where(a, button, summary, [role="button"], [tabindex]:not([role="dialog"])):focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Component classes are plain CSS rather than @apply chains: in Tailwind v4
+ * @apply only accepts real utilities, so one class cannot build on another.
+ * Writing them out is also easier to read than a utility soup.
+ */
+@layer components {
+  .card {
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-bevel);
+  }
+  /* White on white: a card inside a card needs its edge drawn. */
+  .card .card {
+    border: 1px solid var(--border-secondary);
+    box-shadow: none;
+  }
+
+  /* A Confluence page shown as an example: its own markup, given the look of a document. */
+  .confluence-page {
+    font-size: 0.875rem;
+    line-height: 1.55;
+  }
+  .confluence-page h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .confluence-page h3 {
+    margin: 1rem 0 0.25rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .confluence-page p {
+    margin: 0.35rem 0;
+  }
+  .confluence-page ul {
+    margin: 0.25rem 0;
+    padding-left: 1.25rem;
+    list-style: disc;
+  }
+  .confluence-page table {
+    margin-top: 0.75rem;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .confluence-page th,
+  .confluence-page td {
+    min-width: 7rem;
+    border: 1px solid var(--border-secondary);
+    padding: 0.35rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  .confluence-page th {
+    background: var(--bg-primary);
+    font-weight: 600;
+  }
+
+  /* Aurora's Label, for the fields not on FormField yet. */
+  .label {
+    display: block;
+    font-size: var(--text-xs);
+    line-height: var(--lineHeight-xs);
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  /*
+   * Aurora's small Input, for the two controls Aurora has no component for:
+   * file pickers and the searchable combobox.
+   */
+  .input {
+    width: 100%;
+    min-height: 39px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    padding: 0.5rem 1rem;
+    font-size: var(--text-sm);
+    line-height: var(--lineHeight-sm);
+    color: var(--text-secondary);
+    outline: none;
+    transition: border-color 150ms;
+  }
+  .input:hover:not(:disabled) {
+    border-color: var(--border-accent);
+  }
+  .input:focus {
+    border-color: var(--border-accent);
+    box-shadow: 0 0 0 2px var(--bg-secondary), 0 0 0 4px var(--border-focus);
+  }
+  .input::placeholder {
+    color: var(--text-placeholder);
+  }
+  .input:disabled {
+    border-color: var(--border-primary);
+    background: var(--bg-primary);
+    color: var(--text-tertiary);
+    cursor: not-allowed;
+  }
+  /* The browser's file button, dressed as a ghost button inside the field. */
+  input[type="file"].input {
+    padding: 0.3125rem;
+    color: var(--text-tertiary);
+  }
+  input[type="file"].input::file-selector-button {
+    margin-right: 0.75rem;
+    border: 1px solid var(--border-secondary);
+    border-radius: 0.25rem;
+    background: var(--bg-secondary);
+    padding: 0.25rem 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  input[type="file"].input::file-selector-button:hover {
+    background: var(--bg-primary);
+  }
+
+}
+
+/*
+ * Three changes to Aurora's fields, outside any layer so they win over its classes.
+ * Input refuses to shrink, which pushes whatever shares its row out of the card.
+ * And signed-off steps lock their fields but people still read them, so locked
+ * text is darker than Aurora's disabled grey.
+ * Aurora's tick is white even on a locked box's pale grey, so a ticked box read as empty.
+ */
+[data-formitem="input"] {
+  flex-shrink: 1;
+  min-width: 0;
+}
+[data-formitem="input"] input:disabled,
+[data-slot="textarea"]:disabled {
+  color: var(--text-tertiary);
+}
+[data-formitem="checkbox"][data-state="checked"]:disabled path {
+  fill: var(--text-tertiary);
+}
+
+/*
+ * Aurora's Button neither keeps its width nor its line in a flex or grid row,
+ * so a "Remove" beside a growing field got squeezed until the word broke.
+ * Full-width buttons in narrow cards keep wrapping their longer labels.
+ */
+@layer components {
+  [data-slot="button"] {
+    flex-shrink: 0;
+  }
+  [data-slot="button"]:not(.w-full) {
+    white-space: nowrap;
+  }
+}

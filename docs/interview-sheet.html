@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Factory: interview sheet</title>
+<style>
+  :root { --ink:#111827; --muted:#5b6472; --line:#cfd5df; --bg:#f6f7f9; --accent:#2457d6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header, main, footer { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 36px; }
+  h1 { font-size: 25px; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 0 0 2px; }
+  p { margin: 8px 0; } .sub { color: var(--muted); }
+  .card, .team { background:#fff; border:1px solid var(--line); border-radius: 8px; padding: 18px 22px; margin: 16px 0; }
+  .who { color: var(--muted); margin-top: 0; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .line { display:inline-block; border-bottom: 1px solid var(--line); height: 1em; vertical-align: bottom; }
+  .line.short { width: 180px; margin-right: 18px; }
+  ol { margin: 12px 0 0; padding-left: 22px; }
+  li { margin: 0 0 6px; break-inside: avoid; }
+  .q { font-weight: 600; margin: 0; }
+  .answer { height: 78px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to bottom, transparent 0 25px, var(--line) 25px 26px); margin: 2px 0 12px; }
+  .decides { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 0; }
+  table { width:100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  th, td { text-align:left; vertical-align: top; padding: 7px 10px; border: 1px solid var(--line); }
+  th { background:#fafbfc; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  ul { margin: 6px 0; padding-left: 20px; }
+  footer { margin-top: 24px; padding-bottom: 36px; color: var(--muted); font-size: 13px; }
+  .screen-only { color: var(--muted); font-size: 13px; }
+  @media print {
+    body { background:#fff; font-size: 12.5pt; }
+    header, main, footer { max-width: none; padding: 0; }
+    .team, .card { border: 0; padding: 0; margin: 0; }
+    .team { break-before: page; }
+    .screen-only { display: none; }
+    .answer { height: 96px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Interview sheet</h1>
+  <p class="sub">Questions to ask each team before deciding what to automate in Content Factory. One section per team, with room to write. Each section says what its answers help decide.</p>
+  <p class="screen-only">Print this page: each team starts on a new sheet. Print one copy of a section per person you speak to.</p>
+</header>
+<main>
+<div class="card">
+  <h2>Before you start</h2>
+  <ul>
+    <li>Fifteen to twenty minutes per person is enough. One person at a time gives better answers than a group.</li>
+    <li>Ask about the last real campaign. "How does it usually go?" gets the ideal; "what happened last time?" gets the truth.</li>
+    <li>Write down their words, not your summary. The exact complaint is what you will want later.</li>
+    <li>Ask "how often?" and "how long does it take?" after every pain they name. A weekly ten minutes beats a yearly hour.</li>
+    <li>Do not show the demo first. It anchors people on what you built. Ask, then show.</li>
+  </ul>
+</div>
+
+<section class="team">
+  <h2>Everyone</h2>
+  <p class="who">Ask these first, of every person. Ask for the last real campaign, not the process in general: people describe the ideal when asked in general.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">Walk me through the last campaign you worked on. Where did you wait, and for whom?</p><div class="answer"></div></li>
+    <li><p class="q">What do you copy and paste between tools?</p><div class="answer"></div></li>
+    <li><p class="q">What do you check by hand because you don't trust it otherwise?</p><div class="answer"></div></li>
+    <li><p class="q">What went wrong recently, and how was it caught?</p><div class="answer"></div></li>
+    <li><p class="q">If one step disappeared tomorrow, which would you choose?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> Which hand-off to automate first.</p>
+</section>
+<section class="team">
+  <h2>Retention (the requesters)</h2>
+  <p class="who">The people who start a campaign and fill in Campaign details.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">Before you start, what do you already have written down: a ticket, a message, an old brief?</p><div class="answer"></div></li>
+    <li><p class="q">How many campaigns are a repeat of an earlier one with a new deal?</p><div class="answer"></div></li>
+    <li><p class="q">Which fields do you have to look up, and where?</p><div class="answer"></div></li>
+    <li><p class="q">Who tells you the prices and the Braze variable names?</p><div class="answer"></div></li>
+    <li><p class="q">Would you pick from a list of campaign types, or does every campaign feel different?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> Which ways of filling the form to build. Mostly repeats points to copying a past campaign; a ticket that exists first points to pasting a brief or reading Jira.</p>
+</section>
+<section class="team">
+  <h2>Copywriters</h2>
+  <p class="who">The people who edit, approve and sign off the copy.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">When you get an AI draft, do you edit it or start over? Why?</p><div class="answer"></div></li>
+    <li><p class="q">What do you correct most often?</p><div class="answer"></div></li>
+    <li><p class="q">Would three angles to choose from help, or get in the way?</p><div class="answer"></div></li>
+    <li><p class="q">Where are the tone rules written today, and are they current?</p><div class="answer"></div></li>
+    <li><p class="q">How do you review today: field by field, or the whole send at once?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> How much to invest in AI drafting against written guidance, and whether choosing an angle is welcome.</p>
+</section>
+<section class="team">
+  <h2>Designers</h2>
+  <p class="who">The people who make and approve the images.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">How does a request reach you, and what is usually missing from it?</p><div class="answer"></div></li>
+    <li><p class="q">How many rounds does an image take, and what triggers a new one?</p><div class="answer"></div></li>
+    <li><p class="q">Would you use a generated image as a starting point, a reference, or not at all?</p><div class="answer"></div></li>
+    <li><p class="q">Where do past campaign images live, and are they reused?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> Whether image generation and a library of past images are worth building.</p>
+</section>
+<section class="team">
+  <h2>Email developers and Braze owners</h2>
+  <p class="who">The people who build the Canvas and get the campaign out.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">What do you do in Braze by hand for every campaign, step by step?</p><div class="answer"></div></li>
+    <li><p class="q">Do campaigns start from a base Canvas? How many base Canvases are there?</p><div class="answer"></div></li>
+    <li><p class="q">How are deal blocks named and structured? Are they consistent?</p><div class="answer"></div></li>
+    <li><p class="q">How different are the test and production workspaces in practice?</p><div class="answer"></div></li>
+    <li><p class="q">What would make you nervous about an app writing to production?</p><div class="answer"></div></li>
+    <li><p class="q">How is inbox testing done today, and who reads the results?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> Whether deals can be read from Braze, whether starting a Canvas as a copy is workable, and how far uploads to production should go.</p>
+</section>
+<section class="team">
+  <h2>Analysts</h2>
+  <p class="who">The people who report on campaign results.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">How do you identify a campaign in the data today: Canvas id, name, a tag?</p><div class="answer"></div></li>
+    <li><p class="q">Is campaign type or audience a field you can report on now?</p><div class="answer"></div></li>
+    <li><p class="q">Which campaign numbers do people argue about?</p><div class="answer"></div></li>
+    <li><p class="q">One dashboard filtered per campaign, or one built each time?</p><div class="answer"></div></li>
+    <li><p class="q">What would you need from us so every campaign arrives already labelled?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> The reporting link, and whether the app and Looker can share one vocabulary.</p>
+</section>
+<section class="team">
+  <h2>Localization</h2>
+  <p class="who">Whoever owns translation.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">Which channels go through translation, and at what point?</p><div class="answer"></div></li>
+    <li><p class="q">What breaks translations today?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> Whether app messages need translation tags.</p>
+</section>
+<section class="team">
+  <h2>Whoever owns the process</h2>
+  <p class="who">A manager or team lead.</p>
+  <p class="meta">Name: <span class="line short"></span> Date: <span class="line short"></span></p>
+  <ol>
+    <li><p class="q">Who should own the list of deals, audiences and campaign types?</p><div class="answer"></div></li>
+    <li><p class="q">What must always be approved by a person?</p><div class="answer"></div></li>
+    <li><p class="q">How will we know this worked: faster, fewer errors, more campaigns?</p><div class="answer"></div></li>
+  </ol>
+  <p class="decides"><strong>What the answers decide:</strong> Whether a knowledge hub can be kept up to date, and what to measure.</p>
+</section>
+<section class="team">
+  <h2>Reading the answers</h2>
+  <p class="who">Fill this in after the interviews.</p>
+  <table>
+    <tr><th style="width:42%">If you heard</th><th>Then</th></tr>
+    <tr><td>The same pain from two teams</td><td>Automate that hand-off first.</td></tr>
+    <tr><td>"We would have to keep it updated", and nobody to own it</td><td>Read from the source (Braze, Confluence, Jira). Do not build a list to maintain.</td></tr>
+    <tr><td>Enthusiasm from one person only</td><td>A preference, not a need. Park it.</td></tr>
+    <tr><td>"It depends" to every question about campaign types</td><td>The team is not ready for presets. Start with copying a past campaign.</td></tr>
+    <tr><td>Something checked by hand because it is not trusted</td><td>Find out what broke the trust before automating around it.</td></tr>
+  </table>
+  <p class="q" style="margin-top:18px">The three pains named most often</p>
+  <div class="answer"></div>
+  <p class="q">What to build first, and who asked for it</p>
+  <div class="answer"></div>
+  <p class="q">Who will own the deals, audiences and campaign types</p>
+  <div class="answer"></div>
+</section>
+</main>
+<footer>See also <a href="demo-guide.html"><code>demo-guide.html</code></a>, the script for showing the demos after the interviews, and <a href="OVERVIEW.html"><code>OVERVIEW.html</code></a>.</footer>
+</body>
+</html>

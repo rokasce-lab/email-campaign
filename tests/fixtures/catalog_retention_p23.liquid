@@ -1,0 +1,43 @@
+{%- comment -%}=== WRAPPER: Self-Contained Logic ==={%- endcomment -%}
+
+{%- comment -%}1. Set Package Parameters and Call Content Block{%- endcomment -%}
+{%- assign package_id = 'retention_p23_GEO_20poff' -%}
+{%- assign merchant = 'NORDSEC' -%}
+{{content_blocks.${Pricing_API_call_MAIN} | id: 'cb1'}}
+
+{%- comment -%}2. Check API Status and Handle Failure{%- endcomment -%}
+{%- if api_failed == true -%}
+  {%- capture track_body -%}
+{ "attributes": [ { "external_id": "{{${user_id}}}", "_merge_objects": true, "pricing_api_fail": { "package_id": "{{package_id}}" } } ] }
+{%- endcapture -%}
+{%- connected_content https://rest.iad-07.braze.com/users/track
+  :method post
+  :content_type application/json
+  :headers { "Authorization": "Bearer REDACTED" }
+  :body {{track_body}}
+  :save abort_event
+-%}
+{%- else -%}
+  {%- for plan_item in pricing.data.package.plans -%}
+    {%- if plan_item.merchant == 'NORDSEC' and plan_item.displayTitle == 'Basic' and plan_item.period.interval == 1 and plan_item.period.unit == 'YEAR' -%}
+      {%- assign price_1y_basic = currency_symbol | append: plan_item.price.totalDecimal -%}
+      {%- assign price_1m-1y_basic = currency_symbol | append: plan_item.price.atomicDecimal -%}
+      {%- assign price_1y_basic_discount = plan_item.price.discount.percentageDiscount -%}
+    {%- endif -%}
+    {%- if plan_item.merchant == 'NORDSEC' and plan_item.displayTitle == 'Basic' and plan_item.period.interval == 2 and plan_item.period.unit == 'YEAR' -%}
+      {%- assign price_2y_basic = currency_symbol | append: plan_item.price.totalDecimal -%}
+      {%- assign price_1m-2y_basic = currency_symbol | append: plan_item.price.atomicDecimal -%}
+      {%- assign price_2y_basic_discount = plan_item.price.discount.percentageDiscount -%}
+    {%- endif -%}
+    {%- if plan_item.merchant == 'NORDSEC' and plan_item.displayTitle == 'Complete' and plan_item.period.interval == 1 and plan_item.period.unit == 'YEAR' -%}
+      {%- assign price_1y_complete = currency_symbol | append: plan_item.price.totalDecimal -%}
+      {%- assign price_1m-1y_complete = currency_symbol | append: plan_item.price.atomicDecimal -%}
+      {%- assign price_1y_complete_discount = plan_item.price.discount.percentageDiscount -%}
+    {%- endif -%}
+    {%- if plan_item.merchant == 'NORDSEC' and plan_item.displayTitle == 'Complete' and plan_item.period.interval == 2 and plan_item.period.unit == 'YEAR' -%}
+      {%- assign price_2y_complete = currency_symbol | append: plan_item.price.totalDecimal -%}
+      {%- assign price_1m-2y_complete = currency_symbol | append: plan_item.price.atomicDecimal -%}
+      {%- assign price_2y_complete_discount = plan_item.price.discount.percentageDiscard %}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}

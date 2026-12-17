@@ -1,0 +1,74 @@
+{
+  "source": "Braze UAT, email templates added by Aiste on 26 Nov 2026, read with templates.email.info",
+  "templates": [
+    {
+      "file": "P-NordPass-Renewal-28d-x-sell.html",
+      "name": "P-NordPass-Renewal-28d-x-sell",
+      "brazeTemplateId": "bd466e8e-8b0d-4d67-8fd0-445bd8cd8c0f",
+      "subject": "Reminder: An update regarding your subscription status",
+      "preheader": "The NordVPN offer ends tomorrow.",
+      "tags": [
+        "NordPass",
+        "Template"
+      ]
+    },
+    {
+      "file": "V-Billings_26Q4_BF_November_Monthly_1y39_Main.html",
+      "name": "V-Billings_26Q4_BF_November_Monthly_1y39_Main",
+      "brazeTemplateId": "2738bd12-3b9e-4767-9e1a-7a28aa2fa16d",
+      "subject": "{% translation subject %}Your reserved Black Friday rate expires in 5 days{% endtranslation %}",
+      "preheader": "{% translation preheader %}An update regarding your account status.{% endtranslation %}",
+      "tags": [
+        "Billings",
+        "Template",
+        "VPN"
+      ]
+    },
+    {
+      "file": "V-Billings_26Q4_October_EB2_2y72_Main_A.html",
+      "name": "V-Billings_26Q4_October_EB2_2y72_Main_A",
+      "brazeTemplateId": "13fcb834-b379-4bbf-abf3-fa31e567264c",
+      "subject": "{% translation subject %}Your saved 2-year loyalty discount expires in 5 days{% endtranslation %}",
+      "preheader": "{% translation preheader %}An update regarding your NordVPN subscription status.{% endtranslation %}",
+      "tags": [
+        "Billings",
+        "Template",
+        "VPN"
+      ]
+    },
+    {
+      "file": "V-DedicatedIP-26Q4-xsell-campaign-non-openers-6m_4.69_mo-main.html",
+      "name": "V-DedicatedIP-26Q4-xsell-campaign-non-openers-6m$4.69/mo-main",
+      "brazeTemplateId": "7f817b23-4b88-4e84-9333-674a0c685ac8",
+      "subject": "Your dedicated IP discount!",
+      "preheader": "The offer is valid for 5 days.",
+      "tags": [
+        "DIP",
+        "Template",
+        "VPN"
+      ]
+    },
+    {
+      "file": "V-Onboarding_DWM_14d_LocV.html",
+      "name": "V-Onboarding_DWM_14d_LocV",
+      "brazeTemplateId": "9724c01c-3350-46c3-b808-62f5f0e17ff0",
+      "subject": "{% translation subject %}Add more assets to monitor{% endtranslation %}",
+      "preheader": "{% translation preheader %}Get alerted when your data is exposed.{% endtranslation %}",
+      "tags": [
+        "Template",
+        "VPN"
+      ]
+    },
+    {
+      "file": "V-Xsell-Incogni-26Q4-October-Revolut-Main.html",
+      "name": "V-Xsell-Incogni-26Q4-October-Revolut-Main",
+      "brazeTemplateId": "64006412-aadc-4551-aa5e-192ac095e44e",
+      "subject": "{% translation subject %}Your data's for sale. Incogni takes it off the market{% endtranslation %}",
+      "preheader": "{% translation preheader %}The offer is valid for 5 days.{% endtranslation %}",
+      "tags": [
+        "Template",
+        "VPN"
+      ]
+    }
+  ]
+}

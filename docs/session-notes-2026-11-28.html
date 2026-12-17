@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Factory: session notes, 28-29 November 2026</title>
+<style>
+  :root { --ink:#111827; --muted:#5b6472; --line:#e3e7ee; --bg:#f6f7f9; --card:#fff; --accent:#2457d6; --ok:#17703a; --warn:#9a5b00; --fail:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header, main { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 40px; padding-bottom: 8px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 44px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 22px 0 6px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--muted); }
+  nav { display:flex; flex-wrap:wrap; gap:6px 14px; margin: 14px 0 0; font-size: 13px; }
+  a { color: var(--accent); }
+  table { width:100%; border-collapse: collapse; background: var(--card); border:1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 10px 0 14px; font-size: 14px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  th { background:#fafbfc; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 13px ui-monospace,SFMono-Regular,Menlo,monospace; background:#eef1f5; padding: 1px 5px; border-radius: 4px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
+  .pill { display:inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; vertical-align: 1px; }
+  .ok { background:#e7f5ec; color: var(--ok); } .warn { background:#fff4dd; color: var(--warn); } .fail { background:#fdecea; color: var(--fail); } .demo { background:#fff4dd; color: var(--warn); }
+  ul { margin: 6px 0; padding-left: 22px; } li { margin: 4px 0; }
+  .wrap { overflow-x: auto; }
+  footer { max-width:980px; margin: 40px auto; padding: 0 24px 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Content Factory: session notes</h1>
+  <p class="sub">28 and 29 November 2026. What was asked, what was decided, what was built, what is a demo, and what is still unproven. Written for picking the work up on another machine.</p>
+  <nav>
+    <a href="#state">Where things stand</a>
+    <a href="#built">What was built</a>
+    <a href="#decisions">Decisions</a>
+    <a href="#questions">Questions answered</a>
+    <a href="#ideas">Ideas explored</a>
+    <a href="#demos">The two demos</a>
+    <a href="#unproven">Unproven</a>
+    <a href="#open">Open items</a>
+    <a href="#run">Running it</a>
+  </nav>
+</header>
+<main>
+
+<h2 id="state">Where things stand</h2>
+<div class="card">
+  <ul>
+    <li>All work is on the branch <code>fm/cf-refactor</code>. Nothing was pushed and no pull request was opened.</li>
+    <li>Typecheck passes and all 720 tests pass (26 more are skipped by design: they need a live AI key).</li>
+    <li><span class="pill fail">Important</span> Everything that talks to Braze was built and tested against a fake Braze held in memory. No call to a real Braze or Looker has been made from the new code. See <a href="#unproven">Unproven</a>.</li>
+    <li>Two features are demos behind switches and use example data. See <a href="#demos">The two demos</a>.</li>
+    <li>There is one new database migration, <code>0014_braze_blocks_canvases.sql</code>. Run <code>npm run db:migrate</code> after moving the repo.</li>
+  </ul>
+</div>
+
+<h2 id="built">What was built, in order</h2>
+<div class="wrap"><table>
+  <tr><th style="width:92px">Commit</th><th style="width:210px">What</th><th>Why, and what to know</th></tr>
+  <tr><td><code>c03df73</code></td><td>UCP banner as a copy-only channel</td><td>The mind map's Step 3 defines it as a header and a body message. It gets a cell per send, an editor, limits, review, a sketch and rows in <code>app-messages.csv</code>. Every channel in Campaign details is now built.</td></tr>
+  <tr><td><code>62a72e2</code></td><td>No vertical scrollbar on the tab strips</td><td>Reported while looking at the app. Each tab sat one pixel over the strip's border.</td></tr>
+  <tr><td><code>3ac5ef3</code></td><td>Comments on images</td><td>Each image card on Visuals has a thread. An open comment blocks approving that image, not the copy sign-off.</td></tr>
+  <tr><td><code>ffb02b8</code></td><td>Docs for the above</td><td><code>HOW-IT-WORKS.md</code>.</td></tr>
+  <tr><td><code>cd615f1</code></td><td>Production as a second Braze workspace</td><td><code>BRAZE_PROD_*</code> settings. An unreachable Braze is now reported as a message, not a crash.</td></tr>
+  <tr><td><code>e7652f3</code></td><td>App copy block, Canvas link, reporting link</td><td>The three pieces that connect the app to Braze setup and reporting. Details under <a href="#decisions">Decisions</a>.</td></tr>
+  <tr><td><code>6c13b87</code></td><td>"Braze and reporting" section on the Output step</td><td>One column per workspace, a row each for emails, app copy and the Canvas, then the dashboard link.</td></tr>
+  <tr><td><code>6ea0867</code></td><td><code>docs/INTEGRATIONS.md</code></td><td>The guide to the Braze work, with 11 assumptions to verify. Also corrected stale statements that nothing reaches Braze, and added <code>--create-block</code> to the Braze probe.</td></tr>
+  <tr><td><code>099f850</code></td><td>Fix: app messages start from an email written by hand</td><td>Found while building a demo campaign. Push, modal, content card and banner were only filled by an AI draft; with hand-written emails they stayed empty and could still be approved and signed off. A slide-up takes nothing from the email, so it stays for the copywriter.</td></tr>
+  <tr><td><code>2045faa</code></td><td>Large preview of the whole send</td><td>"Preview this send" opens the email at full size (Main / DP, Desktop / Mobile) beside every app message of that send.</td></tr>
+  <tr><td><code>7a9a7e9</code></td><td>Email previewed in the large view only</td><td>The small email preview beside the editor is gone; guardrails, comments and history sit there on a wide screen. App messages keep their small sketch.</td></tr>
+  <tr><td><code>3ba71f8</code></td><td><span class="pill demo">Demo</span> Five ways to fill Campaign details</td><td>Behind <code>DEMO_FILL_MODES</code>.</td></tr>
+  <tr><td><code>e96394d</code></td><td><span class="pill demo">Demo</span> Knowledge hub</td><td>Behind <code>DEMO_KNOWLEDGE_HUB</code>. The fill modes pick from it.</td></tr>
+</table></div>
+
+<h2 id="decisions">Decisions, and the reasoning</h2>
+
+<h3>Channels and review</h3>
+<div class="wrap"><table>
+  <tr><th style="width:240px">Decision</th><th>Reasoning</th><th style="width:150px">Whose call</th></tr>
+  <tr><td>The UCP banner's body starts as the email's pre-header</td><td>The mind map names no source for it. This mirrors push. The AI has no field for the banner, so it is derived and then edited by hand.</td><td>Mine. Change if wrong.</td></tr>
+  <tr><td>The banner is written once per send</td><td>Same as the other app channels. One banner for the whole campaign would be a small change.</td><td>Mine. Change if wrong.</td></tr>
+  <tr><td>A comment on an image holds that image's approval, not the copy sign-off</td><td>Otherwise the copy would be blocked from a screen that does not show the reason.</td><td>Mine</td></tr>
+  <tr><td>A comment on an already approved image does not un-approve it</td><td>It waits for the next version.</td><td>Mine</td></tr>
+  <tr><td>Once an email is saved, its started app messages count as written</td><td>So unticking that channel in the details is refused, as it already was after an AI draft. A side effect of fix <code>099f850</code>.</td><td>Mine</td></tr>
+</table></div>
+
+<h3>Braze and reporting</h3>
+<div class="wrap"><table>
+  <tr><th style="width:240px">Decision</th><th>Reasoning</th><th style="width:150px">Whose call</th></tr>
+  <tr><td>"Promote to production" means uploading again, not moving between workspaces</td><td>Braze cannot push from one workspace to another, and UAT and production differ a lot. The app holds the approved content and uploads the same bytes to each. The upload refuses if the target lacks a content block the email names. Images are hosted per workspace.</td><td>Asked and explained</td></tr>
+  <tr><td>App copy goes to Braze as one content block per campaign that defines variables</td><td>One block per field is possible but not common and clutters the library. One block that assigns variables is the pattern the team's deal block already uses. A Canvas step includes the block and uses <code>{{cf_main_push_title}}</code>.</td><td>Asked and explained</td></tr>
+  <tr><td>The app links a Canvas; it does not build one</td><td>The API lists, reads and copies Canvases. It cannot set a step's message, so someone picks the uploaded template in each step by hand.</td><td>Mine</td></tr>
+  <tr><td>Copying a base Canvas is off by default</td><td>It is the one call that makes something launchable, and it is unconfirmed that the copy is a draft. Switch: <code>BRAZE_CANVAS_DUPLICATE</code>.</td><td>Mine</td></tr>
+  <tr><td>Reporting is one dashboard filtered per campaign</td><td>Not a dashboard created per campaign. <code>REPORTING_DASHBOARD_URL</code> holds the address with placeholders.</td><td>Proposed; awaiting the Looker answer</td></tr>
+  <tr><td>Uploading to production asks for confirmation</td><td>It is where customers are.</td><td>Mine</td></tr>
+</table></div>
+<div class="card"><strong>A correction made during the session.</strong> I first said Braze cannot create a Canvas. The repo's own probe script already targets <code>/canvas/duplicate</code>, so a Canvas can be started as a copy of a base one. What the API still cannot do is set a step's message.</div>
+
+<h3>Preview</h3>
+<div class="wrap"><table>
+  <tr><th style="width:240px">Decision</th><th>Reasoning</th><th style="width:150px">Whose call</th></tr>
+  <tr><td>Add a large "whole send" preview</td><td>"It's kinda hard to see the preview." The inline one was shrunk and far down the page.</td><td>Requested</td></tr>
+  <tr><td>Remove the small email preview beside the editor</td><td>It could only ever be a shrunken copy of what the large preview shows.</td><td>Suggested by the question, done</td></tr>
+  <tr><td>Keep the small app-message sketch beside the editor</td><td>It is shown at real size, costs no room, and shows a 28-character push title in place right after saving.</td><td>Confirmed: "Keep it then"</td></tr>
+</table></div>
+
+<h2 id="questions">Questions answered</h2>
+<div class="wrap"><table>
+  <tr><th style="width:260px">Question</th><th>Answer</th></tr>
+  <tr><td>What does DP mean?</td><td>The version of an email for users who should not see a price. They get wording like "a 2-year plan at a special price" in place of "$3.39/month". It exists when the Deal has "DP text" filled in. Both versions end up in one Braze template that branches on the user's <code>DP</code> attribute. App messages are not split into Main and DP. <span class="pill warn">Unconfirmed</span> The repo never says what the letters stand for; "dynamic pricing" is a guess.</td></tr>
+  <tr><td>Can we push from UAT to production?</td><td>Not inside Braze. See the first Braze decision above.</td></tr>
+  <tr><td>Are content blocks for app copy possible and common practice?</td><td>Possible. One per field is not common. One per campaign that assigns variables matches the team's own deal block.</td></tr>
+  <tr><td>Could there be a template for the app messages too?</td><td>As far as I know Braze has no API to create a push or in-app template, so the app copy block is the closest equivalent. <span class="pill warn">Unconfirmed</span> against a real workspace.</td></tr>
+  <tr><td>Does the inline preview make sense now there is a large one?</td><td>Not for the email, so it was removed. Yes for app messages, so it stayed.</td></tr>
+</table></div>
+
+<h2 id="ideas">Ideas explored: less typing, less blank-page work</h2>
+<p>The starting point: the form asks people to type things the system could already know, and to make creative choices from nothing.</p>
+<h3>Fewer facts to type</h3>
+<ul>
+  <li><strong>Start from a campaign type.</strong> "Early renewal" implies most of the form.</li>
+  <li><strong>Copy a past campaign.</strong> Most new campaigns are an old one with a new deal and quarter.</li>
+  <li><strong>Pick the deal, don't describe it.</strong> Plan, prices, DP text and variable names all live in the deal's Braze block.</li>
+  <li><strong>Derive what follows.</strong> Offer length decides the number of reminders and the "offer ends" block. The name can be built from type, quarter and audience.</li>
+  <li><strong>Pull from Jira.</strong> Needs Jira access, which was not available.</li>
+</ul>
+<h3>Less blank-page creative work</h3>
+<ul>
+  <li><strong>Paste the brief, get a filled form.</strong> The job changes from writing to reviewing.</li>
+  <li><strong>Concepts before copy.</strong> Three angles in a line each; pick one, then the full send is written.</li>
+  <li><strong>Visual direction from the copy</strong>, and matching images from past campaigns before generating new ones.</li>
+</ul>
+<h3>Semantic layer, and the knowledge hub</h3>
+<div class="card">
+  <p>A semantic layer is one maintained description of the business terms that the form, the AI and reporting all read. It is the same thing as the "Knowledge Base" box on the mind map, so one hub can hold both. The distinction worth keeping inside it:</p>
+  <ul>
+    <li><strong>Exact things, which people pick:</strong> deals, audiences, campaign types, content blocks, character limits, naming codes. Structured records with an owner.</li>
+    <li><strong>Guidance, which the AI reads:</strong> tone, style rules, good past campaigns, reference visuals. Prose and examples.</li>
+  </ul>
+  <p>Mixing them is where knowledge bases go wrong: a price in a style document gets quoted from memory, and a tone rule forced into a dropdown loses its meaning.</p>
+  <p><strong>What it adds:</strong> one sentence becomes a campaign; the AI writes from definitions; reporting can compare by type and audience without hand tagging; a new price is changed once.</p>
+  <p><strong>The cost is upkeep.</strong> A stale deal list is worse than typing the price, because people trust it. Recommendation: start with deals only, read from Braze if the deal blocks are regular enough, which has not been checked.</p>
+  <p>On the mind map's own question about content blocks (typed input, dropdown or knowledge base): knowledge base, filled from Braze.</p>
+</div>
+
+<h2 id="demos">The two demos</h2>
+<p>Both are for showing the people who will use the app and asking which they prefer. Both are off unless switched on, and both use example data.</p>
+<div class="wrap"><table>
+  <tr><th style="width:190px">Demo</th><th style="width:230px">Switch</th><th>What it is</th><th style="width:240px">What is fake</th></tr>
+  <tr><td>Ways to fill this in</td><td><code>DEMO_FILL_MODES=demo-enabled</code></td><td>A panel at the top of Campaign details with five tabs: campaign type, copy a past campaign, paste a brief, pick the deal, pick an angle. Each fills the real form, says which fields changed, and has Undo. "On show" buttons switch each way on or off, remembered per browser.</td><td>Paste a brief reads by pattern matching, not the AI. It only finds things written recognisably.</td></tr>
+  <tr><td>Knowledge hub</td><td><code>DEMO_KNOWLEDGE_HUB=demo-enabled</code></td><td>A page at <code>/knowledge</code> with six tabs: deals, audiences, campaign types, blocks and limits, angles, guidance. A type points at its audience and deal, so a price changed in the hub reaches every type that uses it. The fill panel picks from the hub.</td><td>All entries are examples typed in from the demo campaigns. Guidance is stored and shown but the AI does not read it. Audience codes are not used yet. No per-entry history.</td></tr>
+</table></div>
+<p>Checked end to end in the browser: a deal's price changed in the hub and saved, then picking "Early renewal" on a campaign filled the form with the new price. Only the requester account was used for these checks.</p>
+
+<h2 id="unproven">Unproven: verify before trusting</h2>
+<p>The full list, with how to check each and what to change if it is wrong, is in <a href="INTEGRATIONS.md"><code>docs/INTEGRATIONS.md</code></a>. The ones that matter most:</p>
+<div class="wrap"><table>
+  <tr><th style="width:280px">Assumption</th><th>How to check</th></tr>
+  <tr><td>A variable defined in a content block is visible in the message that includes it</td><td><code>npm run braze:probe -- --create-block</code>, then include the probe block in a draft push and preview <code>{{cf_probe_title}}</code>.</td></tr>
+  <tr><td>The block prints nothing, so it adds no space to a push title</td><td>Same preview: look for a leading space.</td></tr>
+  <tr><td>A copied Canvas comes back as a draft</td><td><code>npm run braze:probe -- --duplicate-canvas</code> with a base Canvas id. Until then leave <code>BRAZE_CANVAS_DUPLICATE</code> off.</td></tr>
+  <tr><td>Field names in Braze's replies for content blocks and Canvases</td><td>Written from memory. The probe's read checks and <code>--scan</code> show the real shape.</td></tr>
+  <tr><td>The API key's permissions</td><td>The list is in <code>INTEGRATIONS.md</code>, row 1.</td></tr>
+  <tr><td>Translation tags are not needed on app copy</td><td>Ask whoever owns localization whether push and in-app copy go through Crowdin.</td></tr>
+  <tr><td>Looker reads Braze data from BigQuery keyed by Canvas id</td><td>The analyst. Answer expected Monday 30 November 2026.</td></tr>
+  <tr><td>The with-icons email layout matches the real template</td><td>Compare with a real export. See <code>TEMPLATES-PENDING-VERIFICATION.md</code>.</td></tr>
+</table></div>
+
+<h2 id="open">Open items</h2>
+<h3>Waiting on answers</h3>
+<ul>
+  <li>Looker: the dashboard address and its filter names.</li>
+  <li>A real export of an email using the with-icons layout.</li>
+  <li>A test-workspace Braze key, to run the probe.</li>
+  <li>What "DP" stands for.</li>
+  <li>Which of the fill modes the team prefers, after the demo.</li>
+</ul>
+<h3>Not built, and why</h3>
+<ul>
+  <li><strong>Linking images to the CTA:</strong> changes the email HTML, which needs template sign-off first.</li>
+  <li><strong>A "1 day" offer and a structured A/B choice:</strong> the mind map's notes and its Step 1 tree disagree.</li>
+  <li><strong>Content cards to the Braze catalog:</strong> needs the catalog's name and columns.</li>
+  <li><strong>The inbox-testing bot:</strong> it sends mail, so it needs a sending key locked to a test campaign and seed inboxes. Until then the export has <code>inbox-test.csv</code>.</li>
+  <li><strong>Jira, Crowdin, Storyblok, Slack:</strong> no credentials or sandbox.</li>
+  <li><strong>The real versions of the demos:</strong> deals read from Braze, the brief read by the AI, guidance handed to the AI, names built from audience codes.</li>
+</ul>
+
+<h2 id="run">Running it on another machine</h2>
+<ol>
+  <li><code>npm install</code>, then <code>npm run db:migrate</code>, <code>npm run seed:admin</code>, <code>npm run seed:demo</code>.</li>
+  <li><code>npm run dev</code>. Demo logins: <code>retention@</code>, <code>copy@</code>, <code>design@</code>, <code>dev@nordsec.com</code>, all with password <code>demo1234</code>.</li>
+  <li>For the demos, start it with <code>DEMO_FILL_MODES=demo-enabled DEMO_KNOWLEDGE_HUB=demo-enabled</code>.</li>
+  <li>For Braze, follow "First run on a machine with real keys" at the end of <code>INTEGRATIONS.md</code>. Test workspace first, production last.</li>
+</ol>
+<div class="card"><strong>Added after these notes were first written.</strong> The demo seed now builds <code>Renewal_AllChannels-26Q4_LT</code> (three sends, every channel, taken to Output), so app messages show after a fresh seed. A campaign type in the hub now also builds the campaign name from its two name parts, the campaign's quarter and the audience's code. <a href="demo-guide.html"><code>docs/demo-guide.html</code></a> is a 25-minute script for showing the demos to the team, with a tally sheet.</div>
+<div class="card"><strong>Added on 29 November: the hub read from Confluence.</strong> The team keeps its knowledge in Confluence, so the hub demo can now read each part from a page: one page per part, a table for the exact parts and plain writing for the notes. The app keeps its own copy and replaces it only with a page it could read and use; a broken page or an unreachable Confluence changes nothing, and the Sources tab says why. Example pages ship with the app and are what "Read the pages now" uses until Confluence is connected. <span class="pill warn">Unconfirmed</span> No real Confluence was called; the assumptions are listed in <code>INTEGRATIONS.md</code>.</div>
+<div class="card"><strong>Documentation brought up to date on 29 November.</strong> <code>HOW-IT-WORKS.md</code> still described an older sixteen-state workflow; its roles, lifecycle, sign-offs, screens, refusal messages and known gaps were rewritten to match the app. The runbook's section on sign-offs, the README and the backlog were corrected, <code>DESIGN.md</code> now says at the top that it is the original design, and <a href="OVERVIEW.html"><code>OVERVIEW.html</code></a> is a new one-page picture with a flow diagram and a table of what is built, unproven or a demo. The mind map image the documents link to was missing from the repo and is now <code>docs/mind-map.png</code>.</div>
+<div class="card"><strong>Not in the repo.</strong> The local demo database used during the session also held a blank campaign <code>Demo_FillModes_LT</code> and one comment on the Early Renewal hero image. Neither is created by the seed.</div>
+
+</main>
+<footer>Settings for everything above are listed in <code>docs/RUNBOOK.md</code>. This page records a working session; where it and the code disagree, the code is right.</footer>
+</body>
+</html>

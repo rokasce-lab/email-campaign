@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Factory: guide for the team demo</title>
+<style>
+  :root { --ink:#111827; --muted:#5b6472; --line:#e3e7ee; --bg:#f6f7f9; --card:#fff; --accent:#2457d6; --warn:#9a5b00; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header, main, footer { max-width: 900px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 36px; }
+  h1 { font-size: 25px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 36px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  p { margin: 8px 0; } .sub { color: var(--muted); }
+  table { width:100%; border-collapse: collapse; background: var(--card); border:1px solid var(--line); margin: 10px 0 14px; font-size: 14px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 12px; border: 1px solid var(--line); overflow-wrap: anywhere; }
+  th { background:#fafbfc; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  code { font: 13px ui-monospace,SFMono-Regular,Menlo,monospace; background:#eef1f5; padding: 1px 5px; border-radius: 4px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+  .say { border-left: 3px solid var(--accent); padding-left: 10px; color: #1f2937; }
+  .pill { display:inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background:#fff4dd; color: var(--warn); }
+  ul, ol { margin: 6px 0; padding-left: 22px; } li { margin: 4px 0; }
+  td.blank { height: 44px; }
+  .wrap { overflow-x: auto; }
+  footer { margin-top: 32px; padding-bottom: 36px; color: var(--muted); font-size: 13px; }
+  @media print { body { background:#fff; } h2 { break-after: avoid; } table, .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Guide for the team demo</h1>
+  <p class="sub">About 25 minutes with the people who fill in campaigns. The aim is one decision: which ways of filling Campaign details are worth building for real, and whether a knowledge hub is something they would keep up to date.</p>
+</header>
+<main>
+
+<h2>Before the session</h2>
+<ol>
+  <li>Start the app with both demos on: <code>DEMO_FILL_MODES=demo-enabled DEMO_KNOWLEDGE_HUB=demo-enabled npm run dev</code>. A fresh machine needs <code>npm run db:migrate</code>, <code>npm run seed:admin</code> and <code>npm run seed:demo</code> first.</li>
+  <li>Sign in as <code>retention@nordsec.com</code>, password <code>demo1234</code>.</li>
+  <li>Make a blank campaign: Campaigns, then <strong>New campaign</strong>. Give it any name and a quarter such as <code>27Q1</code>. It opens on Campaign details with the dashed panel <strong>Ways to fill this in</strong> at the top.</li>
+  <li>In that panel, switch every way off with the <strong>On show</strong> buttons. You will switch them on one at a time.</li>
+  <li>Open <code>V-Renewal-AllChannels-26Q4-December-2y81.36</code> in a second tab, on Preview. It is for the last step.</li>
+</ol>
+<div class="card"><span class="pill">Say this at the start</span>
+  <p class="say">"The data you will see is made up from old campaigns. Nothing here talks to Braze or to the AI yet. I am not showing a finished feature; I want to know which of these you would use."</p>
+</div>
+
+<h2>The run</h2>
+<div class="wrap"><table>
+  <tr><th style="width:44px">Min</th><th style="width:170px">Step</th><th>What to do</th><th style="width:250px">What to watch and ask</th></tr>
+  <tr><td>2</td><td>Today</td><td>With every way off, scroll the blank form. Count the fields out loud.</td><td>"Which of these do you look up somewhere else every time?"</td></tr>
+  <tr><td>3</td><td>Campaign type</td><td>Switch it on. Pick <strong>Early renewal</strong>. Read out the blue line that lists what was filled, including the campaign name.</td><td>Do they trust the filled values, or check each one? "What kinds of campaign do you run that are not on this list?"</td></tr>
+  <tr><td>3</td><td>Copy a past campaign</td><td>Click Undo. Switch type off and this on. Copy <code>Renewal_EarlyRenewal-26Q4_LT</code>.</td><td>"Is this what you do today with the old brief document?" Watch for worry about copying stale prices.</td></tr>
+  <tr><td>4</td><td>Paste a brief</td><td>Undo. Switch this on. Click <strong>Use a sample brief</strong>, then <strong>Fill the form from this</strong>. Then ask someone for a real message or ticket text and paste that.</td><td>The real text will fill less than the sample: say that the finished version would be read by the AI. "Do you have text like this before you start?"</td></tr>
+  <tr><td>2</td><td>Pick the deal</td><td>Undo. Switch this on. Pick a deal and show the Deal section and the Braze variables fill in.</td><td>"Who knows these variable names today? Where do you get the prices from?"</td></tr>
+  <tr><td>3</td><td>Pick an angle</td><td>Leave the deal in. Switch this on. Pick each of the three angles in turn and read the Main topic it writes.</td><td>"Would you pick one of these, or write your own?" This is the only creative one: note who likes it and who resists it.</td></tr>
+  <tr><td>2</td><td>Together</td><td>Switch everything on. On a blank form: type, then angle. Point at what is left to fill.</td><td>Only the Jira ticket should be left. "Is that enough, or too much decided for you?"</td></tr>
+  <tr><td>4</td><td>Knowledge hub</td><td>Open <strong>Knowledge hub</strong> in the top bar. Show Deals, then Campaign types. Change a deal's monthly price, <strong>Save the hub</strong>, go back to the form and pick the type again: the new price arrives. Then open the <strong>Sources</strong> tab, click <strong>See the example page</strong> for Deals to show how the Confluence page would be written, and <strong>Read the pages now</strong>.</td><td>"Do you already keep this in Confluence? Would you keep a table like this one?" If the pages exist, the hub reads them and nobody types here.</td></tr>
+  <tr><td>2</td><td>The result</td><td>In the second tab, click <strong>Preview this send</strong>.</td><td>This part is real, not a demo. "Is this the view you would sign off from?"</td></tr>
+</table></div>
+
+<h2>Tally sheet</h2>
+<p class="sub">One mark per person. Print this page or fill it in by hand afterwards.</p>
+<div class="wrap"><table>
+  <tr><th style="width:190px">Way</th><th style="width:110px">Would use it</th><th style="width:110px">Maybe</th><th style="width:110px">Would not</th><th>What they said</th></tr>
+  <tr><td>Campaign type</td><td class="blank"></td><td></td><td></td><td></td></tr>
+  <tr><td>Copy a past campaign</td><td class="blank"></td><td></td><td></td><td></td></tr>
+  <tr><td>Paste a brief</td><td class="blank"></td><td></td><td></td><td></td></tr>
+  <tr><td>Pick the deal</td><td class="blank"></td><td></td><td></td><td></td></tr>
+  <tr><td>Pick an angle</td><td class="blank"></td><td></td><td></td><td></td></tr>
+  <tr><td>Knowledge hub (would keep it up to date)</td><td class="blank"></td><td></td><td></td><td></td></tr>
+</table></div>
+
+<h2>Questions to close with</h2>
+<ol>
+  <li>If you could keep only one of these, which one?</li>
+  <li>Which field do you still expect to type by hand every time?</li>
+  <li>Who should own the deals and the campaign types in the hub?</li>
+  <li>What is missing from the lists: campaign types, audiences, deals?</li>
+  <li>What does "DP" stand for? The app uses the term everywhere and the documents never spell it out.</li>
+</ol>
+
+<h2>What the answers decide</h2>
+<div class="wrap"><table>
+  <tr><th style="width:260px">If the team says</th><th>Then build</th></tr>
+  <tr><td>Type and deal are the ones</td><td>The hub for real, deals first, read from Braze if the deal blocks are regular enough.</td></tr>
+  <tr><td>Copy a past campaign is enough</td><td>That alone. It needs no hub and no upkeep.</td></tr>
+  <tr><td>Paste a brief is the one</td><td>The AI reading of a brief. It needs the AI gateway to build and test.</td></tr>
+  <tr><td>Angles are welcome</td><td>Concepts before copy: the AI offers angles for this campaign, where the demo offers three fixed ones.</td></tr>
+  <tr><td>Nobody would keep the hub up to date</td><td>No typed hub. Read what Braze already holds and keep the rest as a short list.</td></tr>
+</table></div>
+
+</main>
+<footer>The demos are described in <code>docs/session-notes-2026-11-28.html</code>; their switches are in <code>docs/RUNBOOK.md</code>.</footer>
+</body>
+</html>

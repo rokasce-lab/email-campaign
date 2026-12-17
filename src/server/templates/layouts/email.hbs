@@ -1,0 +1,71 @@
+{{!--
+  Every email: a text style (plain, bullets, icons) and an image placement
+  (none, standard, spot left, spot right), from the team's templates
+  guide (docs/email-visuals.pdf, "Retention Templates").
+
+  This file owns ORDER and SPACING only. The markup for each element lives once
+  in ../blocks.ts, so a design-system change is a one-file edit.
+
+  Spacing comes straight from the design system:
+    header -> body 32 | body -> body 24 | body -> image 24
+    body -> CTA 32    | CTA -> signature 32 | body -> signature 24
+    bullets -> following text 10
+
+  A spot image sits beside the opening (blocks.ts spotRow) and stacks on phones.
+  A full-width image sits under the opening, above the
+  bullets or icons. Icon rows are verified against V-Onboarding_DWM_14d_LocV.html.
+
+  The offer-duration content block closes the text, directly above the CTA.
+
+  The offer line follows the bullet style's 10px spacer with no spacer of its
+  own, even with no bullets: the bullets layout always did, and the emails
+  built on it keep their bytes.
+--}}
+{{{header slots.header}}}
+{{{spacer 32}}}
+{{#if slots.spot}}
+{{{spotRow slots.spot slots.opening}}}
+{{else}}
+{{{body slots.opening}}}
+{{/if}}
+{{#if slots.hero}}
+{{{spacer 24}}}
+{{{image slots.hero}}}
+{{/if}}
+{{#each slots.paragraphs}}
+{{{spacer 24}}}
+{{{body this}}}
+{{/each}}
+{{#if slots.bulletList}}
+{{#if slots.bullets.length}}
+{{{spacer 24}}}
+{{{bullets slots.bullets}}}
+{{{spacer 10}}}
+{{/if}}
+{{/if}}
+{{#each slots.icons}}
+{{{spacer 24}}}
+{{{iconRow this}}}
+{{/each}}
+{{#if slots.offerLine}}
+{{#unless slots.bulletList}}
+{{{spacer 24}}}
+{{/unless}}
+{{{body slots.offerLine}}}
+{{/if}}
+{{#if slots.closing}}
+{{{spacer 24}}}
+{{{body slots.closing}}}
+{{/if}}
+{{#if slots.offerDuration}}
+{{{spacer 24}}}
+{{{body slots.offerDuration}}}
+{{/if}}
+{{{spacer 32}}}
+{{{button slots.cta.label slots.cta.url}}}
+{{{spacer 32}}}
+{{{body slots.signature}}}
+{{#if slots.disclaimer}}
+{{{spacer 24}}}
+{{{small slots.disclaimer}}}
+{{/if}}

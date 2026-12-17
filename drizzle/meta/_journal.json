@@ -1,0 +1,139 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1787581210014,
+      "tag": "0000_acoustic_mister_fear",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1787641829660,
+      "tag": "0001_left_lizard",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1787652256776,
+      "tag": "0002_wise_marten_broadcloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1788786153905,
+      "tag": "0003_touchpoint_variant_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1788852890776,
+      "tag": "0004_ai_suggestions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1789457408437,
+      "tag": "0005_jobs_progress_example_cells",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795014193303,
+      "tag": "0006_footer_content_block",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795531596781,
+      "tag": "0007_campaign_spec",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795537091408,
+      "tag": "0008_five_step_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795541416974,
+      "tag": "0009_dp_render_copy",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795541803877,
+      "tag": "0010_pause_flag",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795606610267,
+      "tag": "0011_render_inputs_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795692556069,
+      "tag": "0012_braze_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795702983903,
+      "tag": "0013_braze_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1795885877000,
+      "tag": "0014_braze_blocks_canvases",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796294834068,
+      "tag": "0015_drop_asset_spec",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796969228658,
+      "tag": "0016_team_rules_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796983269847,
+      "tag": "0017_product_template_kit",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797429997632,
+      "tag": "0018_inbox_test",
+      "breakpoints": true
+    }
+  ]
+}

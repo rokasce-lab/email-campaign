@@ -1,0 +1,68 @@
+{
+  "name": "content-factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/server/db/migrate.ts",
+    "db:studio": "drizzle-kit studio",
+    "seed:admin": "tsx src/server/db/seed.ts",
+    "seed:demo": "tsx src/server/db/seed-demo.ts",
+    "build:seed": "esbuild src/server/db/seed.ts --bundle --platform=node --format=esm --outfile=dist/seed.mjs --external:better-sqlite3 --external:sharp",
+    "ai:probe": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/ai-probe.ts",
+    "test:ai:live": "AI_LIVE=1 vitest run tests/e2e-ai-live.test.ts",
+    "slack:probe": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/slack-probe.ts",
+    "seed:examples": "tsx src/server/db/seed-examples.ts",
+    "ai:eval": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/ai-eval.ts",
+    "relint": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/relint-campaign.ts",
+    "braze:probe": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/braze-probe.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.120.0",
+    "@aurora-reactkit/components": "^1.25.1",
+    "@aurora-reactkit/foundations": "^1.7.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "better-sqlite3": "^13.2.0",
+    "cheerio": "^1.0.0",
+    "diff": "^7.0.0",
+    "drizzle-orm": "^0.38.0",
+    "handlebars": "^4.7.10",
+    "jszip": "^3.10.1",
+    "next": "^15.5.29",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sharp": "^0.35.5",
+    "tw-animate-css": "^1.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/diff": "^6.0.0",
+    "@types/node": "^26.6.7",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "drizzle-kit": "^0.30.0",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": true
+  }
+}

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Factory: overview</title>
+<style>
+  :root { --ink:#111827; --muted:#5b6472; --line:#e3e7ee; --bg:#f6f7f9; --card:#fff; --accent:#2457d6; --ok:#17703a; --warn:#9a5b00; --demo:#7a3fb0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header, main, footer { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 36px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 40px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  p { margin: 8px 0; } .sub { color: var(--muted); max-width: 70ch; }
+  table { width:100%; border-collapse: collapse; background: var(--card); border:1px solid var(--line); margin: 10px 0 14px; font-size: 14px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  th { background:#fafbfc; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 13px ui-monospace,SFMono-Regular,Menlo,monospace; background:#eef1f5; padding: 1px 5px; border-radius: 4px; }
+  a { color: var(--accent); }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
+  .pill { display:inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .built { background:#e7f5ec; color: var(--ok); } .unproven { background:#fff4dd; color: var(--warn); } .demo { background:#f1e8fa; color: var(--demo); } .none { background:#eef1f5; color: var(--muted); } .blue { background:#e8eefc; color: var(--accent); }
+  .wrap { overflow-x: auto; }
+  svg { display:block; width:100%; height:auto; min-width: 760px; }
+  svg text { font: 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; fill: var(--ink); }
+  svg .small { font-size: 11.5px; fill: var(--muted); }
+  svg .step { fill:#fff; stroke:#2457d6; stroke-width:1.5; }
+  svg .out { fill:#fff; stroke:#9a5b00; stroke-width:1.5; }
+  svg .hand { fill:#f6f7f9; stroke:#8a93a3; stroke-width:1.2; }
+  svg .dm { fill:#fff; stroke:#7a3fb0; stroke-width:1.5; stroke-dasharray:5 4; }
+  svg .plan { fill:#fff; stroke:#8a93a3; stroke-width:1.3; stroke-dasharray:5 4; }
+  svg .title { font-weight:600; font-size:12.5px; }
+  svg .lane { font-size:11.5px; font-weight:600; fill: var(--muted); letter-spacing:.04em; }
+  svg .arrow { stroke:#5b6472; stroke-width:1.4; fill:none; marker-end:url(#tip); }
+  .legend { display:flex; flex-wrap:wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  footer { margin-top: 32px; padding-bottom: 36px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Content Factory in one page</h1>
+  <p class="sub">An internal tool that takes a retention campaign from a filled-in form to assembled email HTML and the copy of every other channel, with every step versioned and signed off. It follows the retention team's mind map: five steps, one screen each.</p>
+</header>
+<main>
+
+<h2>How a campaign moves</h2>
+<div class="card wrap">
+<svg viewBox="0 0 960 400" role="img" aria-label="A campaign goes through five steps: campaign details, visuals, preview, copywriter review and output. Output is downloaded as a ZIP or uploaded to Braze, where a Canvas is built by hand, sent, and reported on. A knowledge hub, read from Confluence, can fill the first step.">
+  <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5b6472"/></marker></defs>
+
+  <rect class="dm" x="200" y="20" width="150" height="54" rx="8"/>
+  <text x="275" y="43" text-anchor="middle">Confluence pages</text>
+  <text class="small" x="275" y="60" text-anchor="middle">where the team writes</text>
+  <rect class="dm" x="20" y="20" width="150" height="54" rx="8"/>
+  <text x="95" y="43" text-anchor="middle">Knowledge hub</text>
+  <text class="small" x="95" y="60" text-anchor="middle">deals, audiences, types</text>
+  <path class="arrow" d="M200 47H172"/>
+  <path class="arrow" d="M95 74V128"/>
+  <text class="small" x="103" y="106">fills the form</text>
+
+  <g>
+    <rect class="step" x="20" y="130" width="130" height="74" rx="8"/>
+    <text x="85" y="155" text-anchor="middle" font-weight="600">1 Details</text>
+    <text class="small" x="85" y="173" text-anchor="middle">requester fills in,</text>
+    <text class="small" x="85" y="188" text-anchor="middle">then signs off</text>
+    <rect class="step" x="170" y="130" width="130" height="74" rx="8"/>
+    <text x="235" y="155" text-anchor="middle" font-weight="600">2 Visuals</text>
+    <text class="small" x="235" y="173" text-anchor="middle">what each channel</text>
+    <text class="small" x="235" y="188" text-anchor="middle">shows; images</text>
+    <rect class="step" x="320" y="130" width="130" height="74" rx="8"/>
+    <text x="385" y="155" text-anchor="middle" font-weight="600">3 Preview</text>
+    <text class="small" x="385" y="173" text-anchor="middle">requester reads the</text>
+    <text class="small" x="385" y="188" text-anchor="middle">draft; AI optional</text>
+    <rect class="step" x="470" y="130" width="130" height="74" rx="8"/>
+    <text x="535" y="155" text-anchor="middle" font-weight="600">4 Copy review</text>
+    <text class="small" x="535" y="173" text-anchor="middle">copywriter edits,</text>
+    <text class="small" x="535" y="188" text-anchor="middle">approves, signs off</text>
+    <rect class="step" x="620" y="130" width="130" height="74" rx="8"/>
+    <text x="685" y="155" text-anchor="middle" font-weight="600">5 Output</text>
+    <text class="small" x="685" y="173" text-anchor="middle">emails assembled</text>
+    <text class="small" x="685" y="188" text-anchor="middle">and validated</text>
+    <path class="arrow" d="M150 167H168"/><path class="arrow" d="M300 167H318"/><path class="arrow" d="M450 167H468"/><path class="arrow" d="M600 167H618"/>
+  </g>
+
+  <path d="M685 204V250H95" stroke="#5b6472" stroke-width="1.4" fill="none"/>
+  <path class="arrow" d="M95 250V288"/>
+  <path class="arrow" d="M310 250V288"/>
+
+  <rect class="step" x="20" y="290" width="150" height="74" rx="8"/>
+  <text x="95" y="315" text-anchor="middle" font-weight="600">Export ZIP</text>
+  <text class="small" x="95" y="333" text-anchor="middle">HTML, images,</text>
+  <text class="small" x="95" y="348" text-anchor="middle">app copy sheet</text>
+
+  <rect class="out" x="200" y="290" width="220" height="74" rx="8"/>
+  <text x="310" y="315" text-anchor="middle" font-weight="600">Braze workspace</text>
+  <text class="small" x="310" y="333" text-anchor="middle">email templates, images,</text>
+  <text class="small" x="310" y="348" text-anchor="middle">app copy as one content block</text>
+
+  <rect class="hand" x="450" y="290" width="170" height="74" rx="8"/>
+  <text x="535" y="315" text-anchor="middle" font-weight="600">Canvas</text>
+  <text class="small" x="535" y="333" text-anchor="middle">built and launched by</text>
+  <text class="small" x="535" y="348" text-anchor="middle">hand; the app links it</text>
+
+  <rect class="hand" x="650" y="290" width="110" height="74" rx="8"/>
+  <text x="705" y="322" text-anchor="middle" font-weight="600">Send</text>
+  <text class="small" x="705" y="340" text-anchor="middle">in Braze</text>
+
+  <rect class="out" x="790" y="290" width="150" height="74" rx="8"/>
+  <text x="865" y="315" text-anchor="middle" font-weight="600">Reporting</text>
+  <text class="small" x="865" y="333" text-anchor="middle">a dashboard per</text>
+  <text class="small" x="865" y="348" text-anchor="middle">Canvas (planned)</text>
+
+  <path class="arrow" d="M420 327H448"/><path class="arrow" d="M620 327H648"/><path class="arrow" d="M760 327H788"/>
+</svg>
+<div class="legend">
+  <span><span class="pill blue">blue outline</span> built and tested</span>
+  <span><span class="pill unproven">amber outline</span> built, not yet run against the real service</span>
+  <span><span class="pill none">grey</span> done by a person outside the app</span>
+  <span><span class="pill demo">dashed purple</span> demo on example data</span>
+</div>
+</div>
+
+<h2>The five steps</h2>
+<div class="wrap"><table>
+  <tr><th style="width:170px">Step</th><th style="width:150px">Who</th><th>What happens</th><th style="width:200px">Leaves with</th></tr>
+  <tr><td>1 Campaign details</td><td>Requester</td><td>One form: ticket, name, audience, topic, the deal, template, offer length, channels. The deal's prices are the only values copy may quote.</td><td>The details, signed off</td></tr>
+  <tr><td>2 Visuals</td><td>Requester, designer</td><td>What each channel's visual should be, reference images, and the images themselves: upload or generate, comment, approve.</td><td>The visuals form filled in</td></tr>
+  <tr><td>3 Preview</td><td>Requester</td><td>The copy for every send and channel, typed or drafted by the AI. Guardrails check every save. App messages start from the email of their send.</td><td>Copy with no blocking findings</td></tr>
+  <tr><td>4 Copywriter review</td><td>Copywriter</td><td>Edit, comment, approve each item. "Preview this send" shows the email and every app message of a send together.</td><td>The copy, signed off</td></tr>
+  <tr><td>5 Output</td><td>Developer, requester</td><td>Emails are assembled from the signed-off copy and approved images, validated, then downloaded or uploaded to Braze.</td><td>The export, or templates in Braze</td></tr>
+</table></div>
+<p class="sub">Going back to a step voids the sign-offs taken at it or after it. A campaign can be paused at any step, or cancelled.</p>
+
+<h2>How the integrations connect</h2>
+<p class="sub">Each outside service joins at one point in the campaign, and only once the step before it has produced what it needs. The key that crosses the boundary is what ties the systems together: the Jira key at the start, the Canvas ID once the Canvas exists. The app never launches or sends; everything after launch happens in Braze and Looker.</p>
+<div class="card wrap">
+<svg viewBox="0 0 960 440" role="img" aria-label="Six points in a campaign, each with the service that joins there: Confluence at the details, the AI for copy, the export after assembly, Braze uploads, the Braze Canvas, and a Looker dashboard once the Canvas ID is known. After launch by hand, results flow to Looker and a weekly Slack summary.">
+  <text class="lane" x="22" y="40">IN THE APP</text>
+  <rect class="step" x="22" y="52" width="136" height="60" rx="8"/>
+  <text class="title" x="90" y="77" text-anchor="middle">Details signed off</text>
+  <text class="small" x="90" y="95" text-anchor="middle">Jira key typed in</text>
+  <rect class="step" x="178" y="52" width="136" height="60" rx="8"/>
+  <text class="title" x="246" y="77" text-anchor="middle">Copy signed off</text>
+  <text class="small" x="246" y="95" text-anchor="middle">steps 3 and 4</text>
+  <rect class="step" x="334" y="52" width="136" height="60" rx="8"/>
+  <text class="title" x="402" y="77" text-anchor="middle">Emails assembled</text>
+  <text class="small" x="402" y="95" text-anchor="middle">step 5</text>
+  <rect class="step" x="490" y="52" width="136" height="60" rx="8"/>
+  <text class="title" x="558" y="77" text-anchor="middle">Uploaded to Braze</text>
+  <text class="small" x="558" y="95" text-anchor="middle">template IDs back</text>
+  <rect class="step" x="646" y="52" width="136" height="60" rx="8"/>
+  <text class="title" x="714" y="77" text-anchor="middle">Canvas linked</text>
+  <text class="small" x="714" y="95" text-anchor="middle">Canvas ID stored</text>
+  <rect class="plan" x="802" y="52" width="136" height="60" rx="8"/>
+  <text class="title" x="870" y="77" text-anchor="middle">Dashboard ready</text>
+  <text class="small" x="870" y="95" text-anchor="middle">dashboard ID stored</text>
+  <path class="arrow" d="M158 82H176"/><path class="arrow" d="M314 82H332"/><path class="arrow" d="M470 82H488"/><path class="arrow" d="M626 82H644"/><path class="arrow" d="M782 82H800"/>
+
+  <rect class="dm" x="22" y="180" width="136" height="76" rx="8"/>
+  <text class="title" x="90" y="203" text-anchor="middle">Confluence</text>
+  <text class="small" x="90" y="221" text-anchor="middle">read only, through</text>
+  <text class="small" x="90" y="237" text-anchor="middle">the knowledge hub</text>
+  <rect class="step" x="178" y="180" width="136" height="76" rx="8"/>
+  <text class="title" x="246" y="203" text-anchor="middle">Nexos AI</text>
+  <text class="small" x="246" y="221" text-anchor="middle">drafts copy</text>
+  <text class="small" x="246" y="237" text-anchor="middle">and images</text>
+  <rect class="step" x="334" y="180" width="136" height="76" rx="8"/>
+  <text class="title" x="402" y="203" text-anchor="middle">Export ZIP</text>
+  <text class="small" x="402" y="221" text-anchor="middle">HTML, images,</text>
+  <text class="small" x="402" y="237" text-anchor="middle">sheets for by hand</text>
+  <rect class="out" x="490" y="180" width="136" height="76" rx="8"/>
+  <text class="title" x="558" y="203" text-anchor="middle">Braze</text>
+  <text class="small" x="558" y="221" text-anchor="middle">templates, images;</text>
+  <text class="small" x="558" y="237" text-anchor="middle">app copy block (off)</text>
+  <rect class="out" x="646" y="180" width="136" height="76" rx="8"/>
+  <text class="title" x="714" y="203" text-anchor="middle">Braze Canvas</text>
+  <text class="small" x="714" y="221" text-anchor="middle">linked, or copied</text>
+  <text class="small" x="714" y="237" text-anchor="middle">from a base (off)</text>
+  <rect class="plan" x="802" y="180" width="136" height="76" rx="8"/>
+  <text class="title" x="870" y="203" text-anchor="middle">Looker</text>
+  <text class="small" x="870" y="221" text-anchor="middle">MCP builds a</text>
+  <text class="small" x="870" y="237" text-anchor="middle">dashboard per Canvas</text>
+  <path class="arrow" d="M90 180V114"/>
+  <path class="arrow" d="M246 180V114"/>
+  <path class="arrow" d="M402 112V178"/>
+  <path class="arrow" d="M558 112V178"/>
+  <path class="arrow" d="M714 180V114"/>
+  <path class="arrow" d="M870 112V178"/>
+  <text class="small" x="98" y="150">fills the form</text>
+  <text class="small" x="254" y="150">drafts</text>
+  <text class="small" x="410" y="150">download</text>
+  <text class="small" x="566" y="150">upload</text>
+  <text class="small" x="722" y="150">Canvas ID</text>
+  <text class="small" x="878" y="150">Canvas ID</text>
+
+  <text class="lane" x="22" y="312">OUTSIDE THE APP</text>
+  <rect class="hand" x="646" y="324" width="136" height="76" rx="8"/>
+  <text class="title" x="714" y="347" text-anchor="middle">Launch and send</text>
+  <text class="small" x="714" y="365" text-anchor="middle">by hand in Braze;</text>
+  <text class="small" x="714" y="381" text-anchor="middle">results to BigQuery</text>
+  <rect class="plan" x="802" y="324" width="136" height="76" rx="8"/>
+  <text class="title" x="870" y="347" text-anchor="middle">Slack summary</text>
+  <text class="small" x="870" y="365" text-anchor="middle">weekly, from the</text>
+  <text class="small" x="870" y="381" text-anchor="middle">dashboard</text>
+  <rect class="plan" x="22" y="324" width="372" height="76" rx="8"/>
+  <text class="title" x="208" y="347" text-anchor="middle">Jira (not connected)</text>
+  <text class="small" x="208" y="365" text-anchor="middle">today: the key is typed in at the details</text>
+  <text class="small" x="208" y="381" text-anchor="middle">planned: Canvas and dashboard links posted back</text>
+  <path class="arrow" d="M714 256V322"/>
+  <path class="arrow" d="M782 340H792V270H836V258"/>
+  <path class="arrow" d="M904 256V322"/>
+  <text class="small" x="722" y="294">launched</text>
+  <text class="small" x="800" y="300">results</text>
+  <text class="small" x="910" y="294">reads</text>
+</svg>
+<div class="legend">
+  <span><span class="pill blue">blue</span> built and in use</span>
+  <span><span class="pill unproven">amber</span> built, tested in Braze UAT, not yet used for real</span>
+  <span><span class="pill demo">dashed purple</span> demo on example data</span>
+  <span><span class="pill none">dashed grey</span> planned, not built</span>
+  <span><span class="pill none">grey fill</span> done by a person outside the app</span>
+</div>
+</div>
+
+<div class="wrap"><table>
+  <tr><th style="width:170px">Connection</th><th style="width:190px">Starts when</th><th>What crosses the boundary</th><th style="width:220px">State</th></tr>
+  <tr><td>Confluence to the knowledge hub</td><td>"Read the pages now", or the timer</td><td>Page tables and notes, read only. A broken page changes nothing.</td><td><span class="pill demo">Demo</span> Never run on the real Confluence; needs an API token</td></tr>
+  <tr><td>Knowledge hub to Campaign details</td><td>The requester picks a type, deal or angle</td><td>Form values, copied in. Only the tone rules are planned to reach the AI.</td><td><span class="pill demo">Demo</span></td></tr>
+  <tr><td>Nexos AI</td><td>A draft is asked for, steps 2 to 4</td><td>Out: the form, the deal, tone rules, past examples. Back: drafts people approve.</td><td><span class="pill built">In use</span> Security sign-off to confirm</td></tr>
+  <tr><td>Export ZIP</td><td>The emails are assembled</td><td>Email HTML, images, the app copy sheet and the inbox-test sheet, by download.</td><td><span class="pill built">Built</span></td></tr>
+  <tr><td>Braze: email templates and images</td><td>The developer presses Upload, after assembly</td><td>Out: HTML and image files. Back: template and image IDs, read back to check.</td><td><span class="pill unproven">Tested in UAT</span> A real email needs four content blocks UAT lacks</td></tr>
+  <tr><td>Braze: app copy block</td><td>The developer presses Upload app copy</td><td>One content block of variables, prices as Braze variables. Each message field includes it.</td><td><span class="pill unproven">Works in UAT</span> Switched off until the team decides</td></tr>
+  <tr><td>Braze Canvas</td><td>After upload: the developer links a Canvas, or copies a base one</td><td>Back: the Canvas ID and name, which every later connection keys on. Steps are filled in Braze by hand.</td><td><span class="pill unproven">Copy is a draft (checked)</span> Copying switched off</td></tr>
+  <tr><td>Looker dashboard</td><td>Once the Canvas ID is known</td><td>Out: Canvas ID, campaign name, send window, variants. Back: the dashboard ID.</td><td><span class="pill none">Decided 27 Nov, not built</span> Today the app links one dashboard filtered by Canvas ID; its address is awaited</td></tr>
+  <tr><td>Slack weekly summary</td><td>Fridays, for campaigns that are live</td><td>The dashboard's numbers and a written summary, posted to the team's channel.</td><td><span class="pill none">Planned</span></td></tr>
+  <tr><td>Jira</td><td>The key is typed in at Campaign details</td><td>Nothing yet. Planned: the Canvas and dashboard links posted to the ticket.</td><td><span class="pill none">Not built</span> No access yet</td></tr>
+  <tr><td>Crowdin</td><td>A Canvas copy with the LOC- prefix</td><td>Strings, through Crowdin's own Braze app, triggered by hand.</td><td><span class="pill none">Outside the app</span> Not tested end to end</td></tr>
+  <tr><td>Inbox test</td><td>Output</td><td>Sends picked subjects and preheaders to the team's test inboxes through Braze and keeps where each landed. Off until its own key is set.</td><td><span class="pill built">Built</span></td></tr>
+</table></div>
+
+<h2>What makes it trustworthy</h2>
+<div class="wrap"><table>
+  <tr><th style="width:230px">Idea</th><th>What it means</th></tr>
+  <tr><td>Only the deal can be quoted</td><td>Every number, coupon and link in the copy is checked against the deal and the CTA link on every save. An invented price blocks the campaign.</td></tr>
+  <tr><td>Nothing is edited in place</td><td>Every save is a new version with its author and its guardrail findings. History is complete.</td></tr>
+  <tr><td>A sign-off names what was signed</td><td>It records the exact versions it covered. Change them and it has to be taken again.</td></tr>
+  <tr><td>No model writes the HTML</td><td>Assembly is a fixed function of approved copy and images. The same inputs give the same bytes. The AI only drafts copy and images, and people approve both.</td></tr>
+  <tr><td>Nothing is sent from here</td><td>The app can upload to Braze and read from it. It cannot launch, schedule or send.</td></tr>
+</table></div>
+
+<h2>What is real, what is unproven, what is a demo</h2>
+<div class="wrap"><table>
+  <tr><th style="width:250px">Part</th><th style="width:130px">State</th><th>Note</th></tr>
+  <tr><td>The five steps, sign-offs, guardrails, versions</td><td><span class="pill built">Built</span></td><td>Covered by tests that drive a campaign through the real actions.</td></tr>
+  <tr><td>Email assembly and validation</td><td><span class="pill built">Built</span></td><td>One layout (with icons) is not verified against a real export: <a href="TEMPLATES-PENDING-VERIFICATION.md">see the note</a>.</td></tr>
+  <tr><td>All six channels, whole-send preview</td><td><span class="pill built">Built</span></td><td>App-message previews are sketches of the shape, not Braze's renderer.</td></tr>
+  <tr><td>AI copy and image drafts</td><td><span class="pill built">Built</span></td><td>Switched on with <code>AI_ENABLED</code>, through Nexos. In use on test campaigns.</td></tr>
+  <tr><td>Export ZIP</td><td><span class="pill built">Built</span></td><td></td></tr>
+  <tr><td>Upload emails and images to Braze</td><td><span class="pill unproven">Tested in UAT</span></td><td>Templates and images created and read back in Braze UAT. A real email needs four content blocks UAT lacks.</td></tr>
+  <tr><td>App copy as a Braze content block</td><td><span class="pill unproven">Works in UAT</span></td><td>Previewed in a draft in-app message on 30 November. Switched off until the team decides.</td></tr>
+  <tr><td>Canvas link, and copying a base Canvas</td><td><span class="pill unproven">Tested in UAT</span></td><td>A copied Canvas comes back as a draft. Copying stays switched off until it is wanted.</td></tr>
+  <tr><td>Looker dashboard per campaign</td><td><span class="pill none">Not built</span></td><td>Decided 27 November: built by the Looker MCP once the Canvas ID is known. Today the app only links one dashboard filtered by Canvas ID.</td></tr>
+  <tr><td>Ways to fill the details form</td><td><span class="pill demo">Demo</span></td><td>Example data. For asking the team which they would use.</td></tr>
+  <tr><td>Knowledge hub, read from Confluence</td><td><span class="pill demo">Demo</span></td><td>Example data and example pages. No real Confluence was called.</td></tr>
+  <tr><td>Jira, Crowdin hand-off, Slack</td><td><span class="pill none">Not built</span></td><td>No credentials or sandbox.</td></tr>
+</table></div>
+
+<h2>How it is built</h2>
+<p class="sub">One Next.js app, one SQLite file, one container. Every change to a campaign goes through a server action that checks the role and the step first; a campaign's step changes in one place only, and copy versions are written in one place only. Background work (AI drafts, backups, reading Confluence) runs inside the same process.</p>
+
+<h2>Where to read more</h2>
+<div class="wrap"><table>
+  <tr><th style="width:290px">Document</th><th>For</th></tr>
+  <tr><td><a href="HOW-IT-WORKS.md"><code>HOW-IT-WORKS.md</code></a></td><td>Every screen, every move and every refusal message, in detail.</td></tr>
+  <tr><td><a href="INTEGRATIONS.md"><code>INTEGRATIONS.md</code></a></td><td>Braze, reporting and Confluence: what each action does and what to verify first.</td></tr>
+  <tr><td><a href="RUNBOOK.md"><code>RUNBOOK.md</code></a></td><td>Deploying, settings, backups, what to do when something breaks.</td></tr>
+  <tr><td><a href="interview-sheet.html"><code>interview-sheet.html</code></a></td><td>Printable questions to ask each team before deciding what to automate.</td></tr>
+  <tr><td><a href="demo-guide.html"><code>demo-guide.html</code></a></td><td>A 25-minute script for showing the two demos to the team.</td></tr>
+  <tr><td><a href="session-notes-2026-11-28.html"><code>session-notes-2026-11-28.html</code></a></td><td>What was decided and built on 28 and 29 November 2026, and why.</td></tr>
+  <tr><td><a href="BACKLOG.md"><code>BACKLOG.md</code></a></td><td>What is deliberately not built yet.</td></tr>
+  <tr><td><a href="TEMPLATES-PENDING-VERIFICATION.md"><code>TEMPLATES-PENDING-VERIFICATION.md</code></a></td><td>Read before anything is sent to a customer.</td></tr>
+  <tr><td><a href="DESIGN.md"><code>DESIGN.md</code></a></td><td>The original design. The build has since moved away from its lifecycle.</td></tr>
+  <tr><td><a href="mind-map.png"><code>mind-map.png</code></a></td><td>The retention team's own specification of the steps and fields.</td></tr>
+</table></div>
+
+</main>
+<footer>Last brought up to date on 30 November 2026. Where this page and the code disagree, the code is right.</footer>
+</body>
+</html>

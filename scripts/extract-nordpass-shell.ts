@@ -1,0 +1,104 @@
+/**
+ * Cuts NordPass's email shell out of a real Braze export (the drag-and-drop
+ * editor's HTML), as scripts/extract-shell.ts does for NordVPN.
+ *
+ * The shell is everything that is not copy: doctype, head and its CSS, the
+ * dark band holding the logo content block, the light content row and the
+ * footer paragraph. Bytes outside the markers are the export's, with one
+ * change: the editor's phone rules name each block by its number in that one
+ * email (`.row-2 .column-1 .block-13`), so they are swapped for rules on the
+ * classes the kit's blocks carry. A new export is picked up by rerunning:
+ *
+ *   npx tsx scripts/extract-nordpass-shell.ts [export.html]
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const NORDPASS_MARKERS = {
+  title: "@@TITLE@@",
+  preheader: "@@PREHEADER@@",
+  content: "@@CONTENT@@",
+  footer: "@@FOOTER@@",
+} as const;
+
+/**
+ * The export's phone rules, on the kit's classes: body text and lists grow to
+ * 18px, the button's label to 18px, and an icon row stacks with its icon
+ * left-aligned 15px above its text, as nordpass-with-feature-images.html does.
+ * The kit's icon row sits inside the content cell's 12px padding, so its text
+ * takes 12px less than the export's 20px.
+ */
+export const PHONE_RULES =
+  ".np-body td.pad>div{font-size:18px!important}" +
+  ".list_block ul{font-size:18px!important;line-height:auto!important}" +
+  ".button_block span{font-size:18px!important;line-height:27px!important}" +
+  ".icon_row .image_block td.pad{padding:10px 10px 0 10px!important}" +
+  ".icon_row .image_block td.pad div{margin:0 auto 0 0!important}" +
+  ".icon_row td.column-1{padding-bottom:15px!important}" +
+  ".icon_row .np-body td.pad{padding:0 10px 10px 8px!important}";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TEMPLATES = path.join(REPO, "src/server/templates");
+export const DEFAULT_EXPORT = path.join(TEMPLATES, "source/nordpass/nordpass-with-image-and-cta.html");
+const OUT = path.join(TEMPLATES, "kits/nordpass-shell.ts");
+
+function once(html: string, re: RegExp, what: string, from = 0): { index: number; text: string; groups: string[] } {
+  const found = [...html.slice(from).matchAll(new RegExp(re.source, `${re.flags}g`))];
+  if (found.length !== 1) throw new Error(`Expected exactly one ${what}, found ${found.length}.`);
+  return { index: (found[0].index ?? 0) + from, text: found[0][0], groups: found[0].slice(1) };
+}
+
+/** A block numbered for one email: `.row-2 .column-1 .block-13.button_block span`, alone or in a list. */
+const NUMBERED_RULE = /(?:\.row-\d+ \.column-\d+ \.block-\d+[^,{]*,?)+\{[^}]*\}/g;
+
+export function extractNordPassShell(html: string): string {
+  for (const marker of Object.values(NORDPASS_MARKERS))
+    if (html.includes(marker)) throw new Error(`The export already contains the marker ${marker}.`);
+  if (/preheader/i.test(html)) throw new Error("The export has a preheader already. Extend the script to mark it instead.");
+
+  const spans: Array<[number, number, string]> = [];
+  const title = once(html, /<title>([^<]*)<\/title>/, "<title>");
+  const titleStart = title.index + "<title>".length;
+  spans.push([titleStart, titleStart + title.groups[0].length, NORDPASS_MARKERS.title]);
+
+  const body = once(html, /<body[^>]*>/, "<body> tag");
+  spans.push([body.index + body.text.length, body.index + body.text.length, NORDPASS_MARKERS.preheader]);
+
+  // The content: the light row's padded cell, from its first block up to the
+  // spacer before the footer paragraph, which the shell keeps.
+  const row = once(html, /<table class="row row-2"/, "content row");
+  const cell = once(html, /<td class="col-pad"[^>]*>/, "content cell", row.index);
+  const footer = once(html, /\{\{content_blocks\.\$\{[^}]*footer[^}]*\}\}\}/i, "footer content block", cell.index);
+  const footerBlock = html.lastIndexOf('<table class="paragraph_block', footer.index);
+  const lastSpacer = html.lastIndexOf('<div class="spacer_block', footerBlock);
+  if (footerBlock < cell.index || lastSpacer < cell.index) throw new Error("The footer paragraph is not in the content cell.");
+  spans.push([cell.index + cell.text.length, lastSpacer, NORDPASS_MARKERS.content]);
+  spans.push([footer.index, footer.index + footer.text.length, NORDPASS_MARKERS.footer]);
+
+  let shell = html;
+  for (const [start, end, marker] of spans.sort((a, b) => b[0] - a[0])) shell = shell.slice(0, start) + marker + shell.slice(end);
+
+  const media = once(shell, /@media \(max-width:645px\)\{/, "phone rules");
+  const close = shell.indexOf("}}", media.index);
+  const rules = shell.slice(media.index, close + 1).replace(NUMBERED_RULE, "");
+  return shell.slice(0, media.index) + rules + PHONE_RULES + shell.slice(close + 1);
+}
+
+export function renderModule(shell: string, exportName: string): string {
+  const lines = shell.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  return `// Generated by scripts/extract-nordpass-shell.ts from source/nordpass/${exportName}. Do not edit;
+// rerun the script with a new export instead.
+export const NORDPASS_MARKERS = ${JSON.stringify(NORDPASS_MARKERS, null, 2)} as const;
+
+export const NORDPASS_SHELL = [
+${lines.map((l) => `  ${JSON.stringify(l)},`).join("\n")}
+].join("");
+`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const input = path.resolve(process.argv[2] ?? DEFAULT_EXPORT);
+  fs.writeFileSync(OUT, renderModule(extractNordPassShell(fs.readFileSync(input, "utf8")), path.basename(input)));
+  console.log(`[extract-nordpass-shell] ${path.relative(REPO, OUT)} from ${path.basename(input)}`);
+}

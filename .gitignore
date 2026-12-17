@@ -1,0 +1,38 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+.env
+.env.local
+.env*.local
+data/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+dist/
+test-data/
+
+# Working files kept beside the docs, not in the repo: meeting material and
+# the full mind map PDF (347 MB; docs/mind-map.png is the tracked copy).
+docs/meeting docs/
+docs/*.pdf
+# The team's Confluence pages, exported to import under Admin → Rules.
+docs/kb/
+# Real emails from Braze, used to check the layouts. Kept local.
+docs/email-examples/
+.reviews/
+
+# The e2e suite's throwaway database, results and report.
+.e2e-data/
+.e2e-results/
+.e2e-report/
+
+# Local build copies from the container-style deploy check
+.e2e-build/
+.e2e-run/
+__pycache__/
