@@ -14,7 +14,7 @@ import { canAdvance } from "@/server/workflow/transitions";
 import { relintCurrentVersion } from "@/server/copy/write-version";
 import { itemLabel } from "@/server/copy/expected-cells";
 import { fieldHash } from "@/server/guardrails/exceptions";
-import { isGuardrailRule, ruleLabel } from "@/lib/rules/rule-states";
+import { isGuardrailRule, isTeamRuleId, ruleLabel } from "@/lib/rules/rule-states";
 import type { LintFinding } from "@/lib/schemas/copy";
 import { currentBrief } from "@/server/actions/copy";
 
@@ -117,7 +117,7 @@ export async function overrideFinding(args: {
 /** Says a rule does not apply to this campaign: its findings are silenced on every item of it, and only it. */
 export async function skipRule(args: { campaignId: string; rule: string; reason: string }): Promise<{ findings: Relinted }> {
   const user = await requireUser();
-  if (!isGuardrailRule(args.rule)) throw userError("The app has no such rule. Reload the page and try again.");
+  if (!isGuardrailRule(args.rule) && !isTeamRuleId(args.rule)) throw userError("The app has no such rule. Reload the page and try again.");
   await requireAdvance(args.campaignId, user);
   const why = parseReason(args.reason);
 

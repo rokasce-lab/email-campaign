@@ -1,4 +1,5 @@
 import { describeName, type RuleSection, type RulesProposal } from "@/lib/rules/team-rules";
+import { describeCheck, PAGE_LIMIT_KEYS, PAGE_LIMITS } from "@/lib/rules/team-checks";
 
 /** One section of the team rules, as read from a page or as saved. */
 export function SectionBody({ section, value }: { section: RuleSection; value: RulesProposal[RuleSection] }) {
@@ -34,7 +35,42 @@ export function SectionBody({ section, value }: { section: RuleSection; value: R
         ))}
       </ul>
     );
-  if (section === "footerBlocks")
+  if (section === "checks")
+    return (
+      <ul className="space-y-2 bodyXs">
+        {(value as NonNullable<RulesProposal["checks"]>).map((c) => (
+          <li key={c.id} className="space-y-0.5">
+            <p>
+              <span className="font-medium">{c.name}</span> <span className="text-tertiary">{describeCheck(c)}</span>
+            </p>
+            <p>Good: {c.good}</p>
+            <p>Not this: {c.notThis}</p>
+            {c.why && <p className="text-tertiary">Why: {c.why}</p>}
+          </li>
+        ))}
+      </ul>
+    );
+  if (section === "limits") {
+    const limits = value as NonNullable<RulesProposal["limits"]>;
+    return (
+      <ul className="space-y-1 bodyXs">
+        {PAGE_LIMIT_KEYS.filter((k) => limits[k] !== undefined).map((k) => (
+          <li key={k}>
+            {PAGE_LIMITS[k].label}: <span className="font-mono">{limits[k]}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (section === "bannedPhrases" || section === "warningPhrases" || section === "disclaimerWording")
+    return (
+      <ul className="bodyXs">
+        {(value as string[]).map((phrase) => (
+          <li key={phrase}>{phrase}</li>
+        ))}
+      </ul>
+    );
+  if (section === "footerBlocks" || section === "allowedLinks")
     return (
       <ul className="font-mono bodyXs">
         {(value as string[]).map((b) => (

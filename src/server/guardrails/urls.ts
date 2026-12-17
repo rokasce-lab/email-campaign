@@ -70,13 +70,18 @@ function host(url: string): string {
   }
 }
 
+/**
+ * `alsoAllowed` are links a page lets this product's copy carry without the
+ * fact sheet, such as its own site; a bare site there allows all of it.
+ */
 export function checkUrls(
   text: string,
   facts: BriefFacts,
   fieldPath: string,
+  alsoAllowed: string[] = [],
 ): LintFinding[] {
   const findings: LintFinding[] = [];
-  const allowed = facts.urls.map((u) => u.url);
+  const allowed = [...facts.urls.map((u) => u.url), ...alsoAllowed];
 
   const prose = text.replace(LIQUID_RE, " ");
   const bare = prose

@@ -6,16 +6,25 @@ import { useRouter } from "next/navigation";
 import { errorMessage } from "@/lib/error-message";
 import { saveRuleStates } from "@/server/actions/rules";
 import { SaveRow, useServerValue } from "@/components/admin-form-kit";
-import { scopeLabel, type Product, type RuleScope, type TeamRules } from "@/lib/rules/team-rules";
+import { rulesFor, scopeLabel, type Product, type RuleScope, type TeamRules } from "@/lib/rules/team-rules";
+import { describeCheck, type TeamCheck } from "@/lib/rules/team-checks";
 import {
   GUARDRAIL_RULE_IDS,
   GUARDRAIL_RULES,
   RULE_GROUPS,
   RULE_STATE_LABELS,
   RULE_STATES,
+  TEAM_CHECK_DEFAULT_STATE,
   type RuleState,
   type RuleStates,
 } from "@/lib/rules/rule-states";
+
+/** The team checks that can reach this scope's campaigns: every page's for all products, a product's own and the General page's for one. */
+const teamChecksFor = (rules: TeamRules, scope: RuleScope): TeamCheck[] => {
+  if (scope !== "all") return rulesFor(rules, scope).checks;
+  const all = [rules.all, ...Object.values(rules.products)].flatMap((set) => set.checks ?? []);
+  return all.filter((c, i) => all.findIndex((x) => x.id === c.id) === i);
+};
 
 /** One scope's states: a rule set to nothing takes what all products say, or its default. */
 function ScopeStates({ scope, rules }: { scope: RuleScope; rules: TeamRules }) {
@@ -27,11 +36,31 @@ function ScopeStates({ scope, rules }: { scope: RuleScope; rules: TeamRules }) {
   const [error, setError] = useState<string | null>(null);
 
   // What a rule left unset does here, named in the "unset" option so the admin sees it without looking elsewhere.
-  const unset = (id: (typeof GUARDRAIL_RULE_IDS)[number]): string => {
+  const unset = (id: string): string => {
     const fallback = rules.ruleStates.all[id];
     if (scope !== "all" && fallback) return `As for all products (${RULE_STATE_LABELS[fallback]})`;
-    return `Default (${RULE_STATE_LABELS[GUARDRAIL_RULES[id].defaultState]})`;
+    const byDefault = id in GUARDRAIL_RULES ? GUARDRAIL_RULES[id as (typeof GUARDRAIL_RULE_IDS)[number]].defaultState : TEAM_CHECK_DEFAULT_STATE;
+    return `Default (${RULE_STATE_LABELS[byDefault]})`;
   };
+  const teamChecks = teamChecksFor(rules, scope);
+
+  const picker = (id: string, label: string) => (
+    <SelectField
+      className="w-44 shrink-0"
+      aria-label={label}
+      disabled={pending}
+      value={value[id] ?? ""}
+      onChange={(next) => {
+        setMsg(null);
+        const rest = Object.fromEntries(Object.entries(value).filter(([rule]) => rule !== id));
+        setValue(next ? { ...rest, [id]: next as RuleState } : rest);
+      }}
+      options={[
+        { value: "", label: unset(id) },
+        ...RULE_STATES.map((s) => ({ value: s, label: RULE_STATE_LABELS[s] })),
+      ]}
+    />
+  );
 
   return (
     <>
@@ -43,26 +72,27 @@ function ScopeStates({ scope, rules }: { scope: RuleScope; rules: TeamRules }) {
               {GUARDRAIL_RULE_IDS.filter((id) => GUARDRAIL_RULES[id].group === group).map((id) => (
                 <label key={id} className="flex items-center justify-between gap-2 bodyXs">
                   <span className="min-w-0 text-tertiary">{GUARDRAIL_RULES[id].label}</span>
-                  <SelectField
-                    className="w-44 shrink-0"
-                    aria-label={GUARDRAIL_RULES[id].label}
-                    disabled={pending}
-                    value={value[id] ?? ""}
-                    onChange={(next) => {
-                      setMsg(null);
-                      const rest = Object.fromEntries(Object.entries(value).filter(([rule]) => rule !== id));
-                      setValue(next ? { ...rest, [id]: next as RuleState } : rest);
-                    }}
-                    options={[
-                      { value: "", label: unset(id) },
-                      ...RULE_STATES.map((s) => ({ value: s, label: RULE_STATE_LABELS[s] })),
-                    ]}
-                  />
+                  {picker(id, GUARDRAIL_RULES[id].label)}
                 </label>
               ))}
             </div>
           </fieldset>
         ))}
+        {teamChecks.length > 0 && (
+          <fieldset className="rounded-sm border border-secondary p-3">
+            <legend className="px-1 bodyXsMedium">Team checks</legend>
+            <div className="space-y-2">
+              {teamChecks.map((c) => (
+                <label key={c.id} className="flex items-center justify-between gap-2 bodyXs">
+                  <span className="min-w-0 text-tertiary" title={describeCheck(c)}>
+                    {c.name}
+                  </span>
+                  {picker(c.id, c.name)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </div>
       <SaveRow
         pending={pending}
@@ -103,6 +133,7 @@ export function RuleStatesSetting({ rules, products }: { rules: TeamRules; produ
       <p className="mb-4 mt-1 bodyXs text-tertiary">
         Block holds a campaign until the copy is fixed or someone who can move it on overrides the finding with a reason.
         Advise shows the finding as a warning. Off does not check. A product&rsquo;s own choice wins over all products.
+        The team&rsquo;s own checks, from the knowledge-base pages, advise until they are set to Block here.
         Changes apply to the next save or re-check, not to copy already written.
       </p>
       <label className="mb-4 flex items-center gap-2 bodyXs">

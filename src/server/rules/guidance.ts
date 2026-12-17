@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import { GUIDANCE_HEADINGS, VISUAL_EXAMPLES } from "@/lib/rules/page-guide";
 import { EXAMPLE_TEXT_MAX, EXAMPLES_MAX, GUIDANCE_MAX, type RuleExample, type RulesProposal } from "@/lib/rules/team-rules";
+import { isCheckTable } from "./check-tables";
 import { headingText, pageLines, type Line } from "./outline";
 
 /**
@@ -69,7 +70,7 @@ const COLUMNS = {
 } as const;
 
 /** The headings above each table, outermost first, by the table's place on the page. */
-function headingsAbove(lines: Levelled[]): Map<number, string[]> {
+export function headingsAbove(lines: Levelled[]): Map<number, string[]> {
   const above = new Map<number, string[]>();
   const stack: { text: string; level: number }[] = [];
   for (const line of lines) {
@@ -82,7 +83,8 @@ function headingsAbove(lines: Levelled[]): Map<number, string[]> {
 }
 
 /**
- * Every table whose first row has a Good column is a table of examples. One
+ * Every table whose first row has a Good column is a table of examples, but
+ * for a table of checks (./check-tables.ts), whose rows carry their own. One
  * under a heading about visuals holds visual examples; any other, copy.
  */
 function examples(html: string, lines: Levelled[], problems: string[]): RuleExample[] | null {
@@ -102,7 +104,7 @@ function examples(html: string, lines: Levelled[], problems: string[]): RuleExam
     const [head, ...body] = rows;
     const column = (names: readonly string[]) => (head ?? []).findIndex((h) => names.includes(key(h) as never));
     const at = { topic: column(COLUMNS.topic), good: column(COLUMNS.good), notThis: column(COLUMNS.notThis), why: column(COLUMNS.why) };
-    if (at.good < 0) return;
+    if (at.good < 0 || isCheckTable(head ?? [])) return;
     const headings = above.get(index) ?? [];
     const where = headings.length ? `the examples table under "${headings[headings.length - 1]}"` : "the examples table at the top of the page";
     if (at.topic < 0) {

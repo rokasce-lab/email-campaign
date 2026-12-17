@@ -4,10 +4,25 @@ import { namingProblems, RULE_SECTIONS, rulesProposal, teamRules, type RulesProp
 import { pageGaps, pageSections } from "@/server/rules/outline";
 import { pageReport } from "@/server/rules/page-check";
 import { readGuidance } from "@/server/rules/guidance";
+import { readCheckTables } from "@/server/rules/check-tables";
+import { checkExampleProblems } from "@/lib/rules/team-checks";
 
 const VPN = { id: "vpn", name: "NordVPN", slug: "nordvpn" };
 const PASS = { id: "pass", name: "NordPass", slug: "nordpass" };
-const NONE: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null };
+const NONE: RulesProposal = {
+  naming: null,
+  footerBlocks: null,
+  buttonColours: null,
+  voice: null,
+  visualGuidance: null,
+  examples: null,
+  bannedPhrases: null,
+  warningPhrases: null,
+  allowedLinks: null,
+  disclaimerWording: null,
+  checks: null,
+  limits: null,
+};
 const origin = { kind: "confluence" as const, pageId: "1", version: 2 };
 const read = (p: Partial<RulesProposal>, problems: string[] = []) => ({ proposal: { ...NONE, ...p }, problems });
 
@@ -23,6 +38,10 @@ describe("the guide's examples", () => {
     }
     for (const block of rules.footerBlocks ?? []) expect(text).toContain(block);
     for (const colour of Object.values(rules.buttonColours ?? {})) expect(text).toContain(colour);
+    for (const check of rules.checks ?? []) {
+      expect(checkExampleProblems(check)).toEqual([]);
+      for (const words of [check.name, check.good, check.notThis]) expect(text).toContain(words);
+    }
   });
 
   /** The example as a page: a heading the app reads, a list item, a table row, or a paragraph. */
@@ -44,6 +63,18 @@ describe("the guide's examples", () => {
     expect(problems).toEqual([]);
     expect(found[section]).toEqual(reads[section]);
   });
+
+  it.each(["bannedPhrases", "warningPhrases", "allowedLinks", "disclaimerWording", "checks", "limits"] as const)(
+    "%s: reads from the page's table exactly as the guide says, and is not taken for examples",
+    (section) => {
+      const { reads, example } = RULE_GUIDES[section];
+      const page = asPage(example);
+      const { found, problems } = readCheckTables(page);
+      expect(problems).toEqual([]);
+      expect(found[section]).toEqual(reads[section]);
+      expect(readGuidance(page)).toEqual({ found: { voice: null, visualGuidance: null, examples: null }, problems: [] });
+    },
+  );
 });
 
 describe("gaps on a page", () => {

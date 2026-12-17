@@ -204,7 +204,20 @@ describe("removing every rule to start again", () => {
     const out = await m.rules.removeAllTeamRules();
     expect(out).toEqual({ ok: true, version: last + 1 });
     const after = await m.rules.readTeamRules();
-    expect(after.all).toEqual({ naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null });
+    expect(after.all).toEqual({
+      naming: null,
+      footerBlocks: null,
+      buttonColours: null,
+      voice: null,
+      visualGuidance: null,
+      examples: null,
+      bannedPhrases: null,
+      warningPhrases: null,
+      allowedLinks: null,
+      disclaimerWording: null,
+      checks: null,
+      limits: null,
+    });
     expect(after.products).toEqual({});
     expect(after.sources).toEqual([]);
     expect((await m.rules.listTeamRulesVersions())[0].summary).toBe("Removed all rules.");
@@ -255,5 +268,84 @@ describe("the voice, visual guidance and examples on a page", () => {
     const read = (await check()).find((p) => p.title === "Copy guide (VPN)")!;
     if (read.status !== "proposal") throw new Error(`expected a proposal, got ${read.status}`);
     expect(read.proposal.problems).toEqual(['In the examples table under "Copy examples", "Subject" has no good example.']);
+  });
+});
+
+describe("the lists, checks and limits on a page", () => {
+  const row = (cells: string[]) => `<tr>${cells.map((c) => `<td><p>${c}</p></td>`).join("")}</tr>`;
+  const page = (checks: string[][]) =>
+    `<h2>Banned phrases</h2><table><tbody>${row(["Banned phrases"])}${row(["unhackable"])}</tbody></table>
+    <h2>Checks</h2><table><tbody>${row(["Rule", "Check", "Field", "When", "Values", "Good", "Not this", "Why"])}${checks.map(row).join("")}</tbody></table>
+    <h2>Limits</h2><table><tbody>${row(["Limit", "Value"])}${row(["Subject, maximum characters", "60"])}</tbody></table>`;
+  const LIFETIME = ["No lifetime promises", "Must not contain", "Subject", "Marketing", "lifetime", "Your VPN ends in 3 days", "Lifetime protection", ""];
+
+  it("reads them from the page's tables, saves them for the page's product as a version, and settles the page", async () => {
+    const vpn = (await m.db.select().from(m.schema.workstreams)).find((w) => w.slug === "nordvpn")!.id;
+    PAGES["500"] = { title: "Guardrails (VPN)", version: 1, parent: "100" };
+    BODIES["500"] = page([LIFETIME]);
+    const read = (await check()).find((p) => p.title === "Guardrails (VPN)")!;
+    if (read.status !== "proposal") throw new Error(`expected a proposal, got ${read.status}`);
+    expect(read.proposal.problems).toEqual([]);
+    expect(read.proposal.proposal).toMatchObject({
+      bannedPhrases: ["unhackable"],
+      checks: [{ id: "team:no-lifetime-promises", kind: "mustNotContain", field: "subject", values: ["lifetime"] }],
+      limits: { subjectMax: 60 },
+    });
+
+    const before = (await m.rules.listTeamRulesVersions())[0].versionNo;
+    expect(await m.rules.saveTeamRules({ ...read.proposal, scope: vpn })).toEqual({ ok: true, version: before + 1 });
+    const saved = await m.rules.readTeamRules();
+    expect(rulesFor(saved, vpn)).toMatchObject({ bannedPhrases: ["unhackable"], limits: { subjectMax: 60 } });
+    expect(rulesFor(saved, vpn).checks.map((c) => c.id)).toEqual(["team:no-lifetime-promises"]);
+    expect(saved.all.checks, "the page is for NordVPN only").toBeNull();
+    expect((await m.rules.listTeamRulesVersions())[0].summary).toBe('"Guardrails (VPN)": banned phrases, team checks, limits for NordVPN.');
+    expect((await check()).find((p) => p.title === "Guardrails (VPN)")!.status).toBe("unchanged");
+
+    // Read again after an edit that changes nothing, it is settled with no new version.
+    PAGES["500"].version = 2;
+    expect((await check()).find((p) => p.title === "Guardrails (VPN)")!.status).toBe("same");
+    expect((await m.rules.listTeamRulesVersions())[0].versionNo).toBe(before + 1);
+  });
+
+  it("lets an admin set a team check's state, as a version, and refuses a check no page gives", async () => {
+    const vpn = (await m.db.select().from(m.schema.workstreams)).find((w) => w.slug === "nordvpn")!.id;
+    expect(await m.rules.saveRuleStates({ scope: vpn, states: { "team:no-lifetime-promises": "block" } })).toMatchObject({ ok: true });
+    expect((await m.rules.listTeamRulesVersions())[0].summary).toBe("Rule states for NordVPN: No lifetime promises block.");
+    expect(await m.rules.saveRuleStates({ scope: vpn, states: { "team:no-such-check": "block" } })).toEqual({
+      ok: false,
+      error: "The app has no rule team:no-such-check. Reload the page and try again.",
+    });
+  });
+
+  it("will not save a page whose check fails its own examples, or a proposal sent with one", async () => {
+    PAGES["500"].version = 3;
+    BODIES["500"] = page([LIFETIME, ["No free", "Must not contain", "Body", "", "free", "Free for a year", "Freedom", ""]]);
+    const read = (await check()).find((p) => p.title === "Guardrails (VPN)")!;
+    if (read.status !== "proposal") throw new Error(`expected a proposal, got ${read.status}`);
+    expect(read.proposal.problems).toEqual([
+      'In the checks table under "Checks", "No free" flags its own good example: "Free for a year".',
+      'In the checks table under "Checks", "No free" does not catch its own not-this example: "Freedom".',
+    ]);
+    const vpn = (await m.db.select().from(m.schema.workstreams)).find((w) => w.slug === "nordvpn")!.id;
+    const forged = { ...read.proposal.proposal.checks![0], id: "team:no-free", name: "No free", values: ["free"], good: "Free for a year", notThis: "Freedom" };
+    const proposal = { ...read.proposal.proposal, checks: [...read.proposal.proposal.checks!, forged] };
+    expect(await m.rules.saveTeamRules({ ...read.proposal, proposal, scope: vpn })).toEqual({
+      ok: false,
+      error: '"No free" flags its own good example: "Free for a year". "No free" does not catch its own not-this example: "Freedom".',
+    });
+    expect(await m.rules.saveTeamRules({ ...read.proposal, proposal: { ...read.proposal.proposal, checks: null, allowedLinks: ["http://nordvpn.com"] }, scope: vpn })).toEqual({
+      ok: false,
+      error: '"http://nordvpn.com" is not an https link; only https links can be allowed.',
+    });
+  });
+
+  it("restores the rules from before the page's checks, and the page is read again for them", async () => {
+    const vpn = (await m.db.select().from(m.schema.workstreams)).find((w) => w.slug === "nordvpn")!.id;
+    const versions = await m.rules.listTeamRulesVersions();
+    const withoutChecks = versions.find((v) => v.summary.startsWith('"Guardrails (VPN)"'))!.versionNo - 1;
+    expect(await m.rules.restoreTeamRules(withoutChecks)).toMatchObject({ ok: true });
+    const restored = await m.rules.readTeamRules();
+    expect(rulesFor(restored, vpn)).toMatchObject({ bannedPhrases: null, checks: [], limits: null });
+    expect(restored.ruleStates.products[vpn] ?? {}, "the state set after them goes with them").toEqual({});
   });
 });

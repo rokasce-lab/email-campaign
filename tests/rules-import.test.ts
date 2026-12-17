@@ -57,6 +57,9 @@ const NAMING: RulesProposal["naming"] = {
   ],
   examples: ["V-Retention-2y64-Main"],
 };
+/** The sections read from a page's tables, which no save from before them has. */
+const NO_LISTS = { bannedPhrases: null, warningPhrases: null, allowedLinks: null, disclaimerWording: null, checks: null, limits: null };
+
 const reads: Record<string, AiReading> = {
   "RET-Braze template naming rules-011226-112054.pdf": { naming: NAMING, footerBlocks: null, buttonColours: null },
   "RET-Knowledge base (General)-011226-111640.pdf": { naming: null, footerBlocks: ["V-footer-a_LOC", "V-footer-b_LOC"], buttonColours: null },
@@ -204,8 +207,8 @@ describe("importing the team's rules", () => {
       },
       products,
     )!;
-    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, voice: null, visualGuidance: null, examples: null });
-    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours, voice: null, visualGuidance: null, examples: null } });
+    expect(flat.all).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: null, voice: null, visualGuidance: null, examples: null, ...NO_LISTS });
+    expect(flat.products).toEqual({ "p-vpn": { naming: null, footerBlocks: null, buttonColours: colours, voice: null, visualGuidance: null, examples: null, ...NO_LISTS } });
     expect(flat.sources.map((s) => s.scope)).toEqual(["all", "p-vpn", "all"]);
 
     const bySender = parseTeamRules(
@@ -239,7 +242,7 @@ describe("importing the team's rules", () => {
     };
     const rules = parseTeamRules(stored, [{ id: "p-pass", name: "NordPass", slug: "nordpass" }])!;
     expect(rules).not.toBeNull();
-    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button, voice: null, visualGuidance: null, examples: [] });
+    expect(rulesFor(rules, "p-pass")).toEqual({ naming: NAMING, footerBlocks: ["V-footer-a_LOC"], buttonColours: button, voice: null, visualGuidance: null, examples: [], ...NO_LISTS, checks: [] });
     expect(rules.sources.map((s) => s.section)).toEqual(["buttonColours"]);
   });
 

@@ -5,7 +5,7 @@ import { userError } from "@/server/user-error";
 import { getConfig } from "@/server/config";
 import { runGuardrails } from "@/server/guardrails";
 import { activeExceptions, applyExceptions } from "@/server/guardrails/exceptions";
-import { ruleStatesFor } from "@/lib/rules/team-rules";
+import { guardrailsFor, sendOf } from "@/server/guardrails/team";
 import { applyMove } from "@/server/workflow/engine";
 import { insertEvent } from "@/server/workflow/event-row";
 import { planRevert, type MovePlan } from "@/server/workflow/moves";
@@ -177,8 +177,9 @@ export async function relintCurrentVersion(item: typeof contentItems.$inferSelec
  * The guardrail findings for one payload in one cell, against the brief as it
  * stands now. Shared by every version write and by the re-check that runs when
  * retention adds a value to the fact sheet — lint is derived from the brief,
- * so it can be recomputed without writing a new version. The rule states are
- * the campaign's product's, and the campaign's overrides and skips apply.
+ * so it can be recomputed without writing a new version. The rule states, the
+ * lists, limits and checks from the team's pages are the campaign's product's,
+ * and the campaign's overrides and skips apply.
  */
 export async function lintFor(args: {
   item: { id: string; campaignId: string; touchpointKey: string; variantKey: string; channel: string };
@@ -211,13 +212,13 @@ export async function lintFor(args: {
         bodyLimit: block?.bodyLimit ?? null,
       },
       templateSupportsBullets: templateFor(templateKey)?.supportsBullets,
+      messageType: args.brief.kind,
+      send: tp ? sendOf(tp) : null,
     },
     {
-      limits: config.limits,
-      lexicons: config.lexicons,
+      ...guardrailsFor(config, campaign?.workstreamId),
       tokenAllowlist: config.tokenAllowlist,
       knownDisclaimerIds: activeDisclaimers.map((d) => d.id),
-      ruleStates: ruleStatesFor(config.teamRules, campaign?.workstreamId),
     },
   );
   return applyExceptions(findings, await activeExceptions(args.item.campaignId), {

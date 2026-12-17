@@ -1,6 +1,7 @@
 import {
   namingProblems,
   RULE_SECTIONS,
+  sectionHeld,
   type NamingRules,
   type RuleOrigin,
   type RuleScope,
@@ -8,6 +9,7 @@ import {
   type RulesProposal,
   type TeamRules,
 } from "@/lib/rules/team-rules";
+import { NO_TABLES, readCheckTables } from "./check-tables";
 import { rulesExtractor } from "./extract";
 import { NO_GUIDANCE, readGuidance } from "./guidance";
 import type { RulePage } from "./sources";
@@ -29,29 +31,42 @@ export async function propose(page: RulePage): Promise<RuleImport> {
   const read = await rulesExtractor()(page);
   if (!read.ok) return { ok: false, error: read.error };
   const guidance = page.content.type === "html" ? readGuidance(page.content.html) : NO_GUIDANCE;
-  const p: RulesProposal = { ...NO_SET, ...read.proposal, ...guidance.found };
-  // A page whose only examples are all refused has something to fix, not nothing to read.
-  if (covers(p).length === 0 && guidance.problems.length === 0)
+  const tables = page.content.type === "html" ? readCheckTables(page.content.html) : NO_TABLES;
+  const p: RulesProposal = { ...NO_SET, ...read.proposal, ...guidance.found, ...tables.found };
+  // A page whose only examples or checks are all refused has something to fix, not nothing to read.
+  if (covers(p).length === 0 && guidance.problems.length === 0 && tables.problems.length === 0)
     return {
       ok: false,
       noRules: true,
-      error: `"${page.title}" holds none of the rules the app reads: naming, footer blocks, button colours, copy voice, visual guidance or examples.`,
+      error: `"${page.title}" holds none of the rules the app reads: naming, footer blocks, button colours, copy voice, visual guidance, examples, phrase lists, allowed links, checks or limits.`,
     };
   return {
     ok: true,
     title: page.title,
     origin: page.origin,
     proposal: p,
-    problems: [...(p.naming ? namingProblems(p.naming) : []), ...guidance.problems.map((g) => g.text)],
+    problems: [...(p.naming ? namingProblems(p.naming) : []), ...guidance.problems.map((g) => g.text), ...tables.problems.map((t) => t.text)],
     costUsdMicros: read.meta.costUsdMicros,
   };
 }
 
 /** The sections a page states something for. */
-export const covers = (p: RulesProposal): RuleSection[] =>
-  RULE_SECTIONS.filter((s) => (s === "footerBlocks" || s === "examples" ? Boolean(p[s]?.length) : p[s] !== null));
+export const covers = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s));
 
-export const NO_SET: RulesProposal = { naming: null, footerBlocks: null, buttonColours: null, voice: null, visualGuidance: null, examples: null };
+export const NO_SET: RulesProposal = {
+  naming: null,
+  footerBlocks: null,
+  buttonColours: null,
+  voice: null,
+  visualGuidance: null,
+  examples: null,
+  bannedPhrases: null,
+  warningPhrases: null,
+  allowedLinks: null,
+  disclaimerWording: null,
+  checks: null,
+  limits: null,
+};
 export const setOf = (rules: TeamRules, scope: RuleScope): RulesProposal => (scope === "all" ? rules.all : (rules.products[scope] ?? NO_SET));
 
 /** A value in a stable key order, for comparing rules. */
