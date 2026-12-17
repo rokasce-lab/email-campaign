@@ -9,8 +9,9 @@ import type { CampaignSpec } from "@/lib/spec/schema";
  * Guardrail output. Failures block the stage; warnings need a human decision.
  * The offending span is shown because "a number is wrong somewhere" is not
  * actionable and "$0.98" is. An overridden failure is shown among the
- * warnings, with who overrode it and why. A team check's finding shows the
- * good example its page gives, so the fix is in sight.
+ * warnings, with who overrode it and why; a dismissed warning stays listed,
+ * marked with who dismissed it. A team check's finding shows the good example
+ * its page gives, so the fix is in sight.
  */
 const GROUNDING_RULES = new Set(["numeric_grounding", "coupon_grounding"]);
 
@@ -29,10 +30,14 @@ export function LintList({
   addFact?: { deal: CampaignSpec["details"]["deal"] | null; onAdd: (value: string) => void };
   /**
    * When set, the viewer may move the campaign on, and so may set a finding
-   * aside with a reason: override a blocking one, or say its rule does not
-   * apply to this campaign.
+   * aside: override a blocking one with a reason, dismiss a warning with an
+   * optional one, or say its rule does not apply to this campaign.
    */
-  setAside?: { onOverride: (finding: LintFinding) => void; onSkip: (finding: LintFinding) => void };
+  setAside?: {
+    onOverride: (finding: LintFinding) => void;
+    onDismiss: (finding: LintFinding) => void;
+    onSkip: (finding: LintFinding) => void;
+  };
 }) {
   if (findings.length === 0)
     return (
@@ -50,7 +55,7 @@ export function LintList({
         <li key={`${f.rule}-${i}`}>
           <Note tone={f.level === "fail" ? "critical" : "warning"}>
             <span className="font-medium">
-              {f.level === "fail" ? "Blocks" : f.override ? "Overridden" : "Check"}
+              {f.level === "fail" ? "Blocks" : f.override ? "Overridden" : f.dismissed ? "Dismissed" : "Check"}
             </span>{" "}
             {f.detail}
             {f.span && (
@@ -79,6 +84,12 @@ export function LintList({
                 Overridden by {f.override.by}: {f.override.reason}
               </span>
             )}
+            {f.dismissed && (
+              <span className="mt-1 block opacity-80">
+                Dismissed by {f.dismissed.by}
+                {f.dismissed.reason ? `: ${f.dismissed.reason}` : ""}
+              </span>
+            )}
             {setAside && f.level === "fail" && (
               <button
                 type="button"
@@ -87,6 +98,16 @@ export function LintList({
                 title="Let this finding through for this text, with your reason. Editing the field brings it back."
               >
                 Override
+              </button>
+            )}
+            {setAside && f.level === "warn" && !f.override && !f.dismissed && (
+              <button
+                type="button"
+                className="ml-2 rounded-xs border border-current px-1.5 py-0.5 bodyXs hover:bg-secondary/60"
+                onClick={() => setAside.onDismiss(f)}
+                title="You read this warning and it can stand for this text. Your name is recorded; editing the field brings it back."
+              >
+                Dismiss
               </button>
             )}
             {setAside && (isGuardrailRule(f.rule) || isTeamRuleId(f.rule)) && (

@@ -99,7 +99,7 @@ const itemStatus = z.enum(["draft", "in_review", "changes_requested", "approved"
 const bulkStatus = itemStatus.exclude(["changes_requested"]);
 
 /** What the copywriter says should change about the version on their screen; the line is a field path, or null for the whole item. */
-const changeRequest = commentInput.pick({ body: true, fieldPath: true }).extend({ versionId: z.string().min(1) });
+const changeRequest = commentInput.pick({ body: true, fieldPath: true, reasonCode: true }).extend({ versionId: z.string().min(1) });
 export type ChangeRequest = z.input<typeof changeRequest>;
 
 const STALE_VERSION = "This email changed since you opened it. Reload to see the new version.";
@@ -183,7 +183,7 @@ export async function setItemStatus(
           targetType: "content_version",
           targetId: reason.versionId,
           fieldPath: reason.fieldPath,
-          reasonCode: "other",
+          reasonCode: reason.reasonCode,
           body: reason.body,
           blocking: true,
           feedToAi: true,
@@ -195,7 +195,7 @@ export async function setItemStatus(
         campaignId: item.campaignId,
         actorId: user.id,
         type: "comment.created",
-        payload: { commentId: comment.id, targetType: "content_version", targetId: reason.versionId, fieldPath: reason.fieldPath },
+        payload: { commentId: comment.id, targetType: "content_version", targetId: reason.versionId, fieldPath: reason.fieldPath, reasonCode: reason.reasonCode },
       });
     }
     insertEvent(tx, {

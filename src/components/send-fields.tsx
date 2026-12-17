@@ -11,7 +11,7 @@ import type { BlockKind } from "@/lib/schemas/blocks";
 import { walkFields } from "@/lib/schemas/copy";
 import { BLOCK_ROWS } from "@/lib/schemas/field-registry";
 import { decodeVariantKey } from "@/lib/schemas/variant-key";
-import type { Channel } from "@/lib/schemas/types";
+import type { Channel, ReasonCode } from "@/lib/schemas/types";
 import type { CommentView } from "@/server/actions/comments";
 import { addComment, reopenComment, resolveComment } from "@/server/actions/comments";
 import { saveCopyLine } from "@/server/actions/copy";
@@ -19,6 +19,7 @@ import type { GenerationStatusView } from "@/server/actions/ai";
 import type { FieldTarget } from "@/server/ai/field-rewrite";
 import { CHANNEL_LABEL, groupBy, lineRewrite, type ItemView } from "@/components/copy-items";
 import { useAction } from "@/components/use-action";
+import { ReasonPicker } from "@/components/reason-picker";
 
 /** The block's item for the chosen version: the same variant, or the one whose variant it covers. */
 function itemFor(block: ItemView[], variantKey: string): ItemView {
@@ -296,6 +297,7 @@ function LineComments({
 }) {
   const [writing, setWriting] = useState(false);
   const [body, setBody] = useState("");
+  const [reasonCode, setReasonCode] = useState<ReasonCode>("other");
   const { pending, error, run } = useAction();
   const open = comments.filter((c) => !c.resolvedAt);
   const resolved = comments.length - open.length;
@@ -345,6 +347,7 @@ function LineComments({
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
+          <ReasonPicker value={reasonCode} onChange={setReasonCode} />
           <div className="flex gap-2">
             <Button loading={pending} startLoader
               type="button"
@@ -352,8 +355,9 @@ function LineComments({
               disabled={pending || !body.trim()}
               onClick={() =>
                 run(async () => {
-                  await addComment({ campaignId, targetType: "content_version", targetId: versionId, fieldPath: path, body });
+                  await addComment({ campaignId, targetType: "content_version", targetId: versionId, fieldPath: path, body, reasonCode });
                   setBody("");
+                  setReasonCode("other");
                   setWriting(false);
                 })
               }

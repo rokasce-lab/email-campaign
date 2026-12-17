@@ -11,7 +11,8 @@ import { campaignAtPreview, goodCopy, loadMods, seedPeople, status, type Mods, t
  * good example beside the finding, blocks only once an admin sets it to, and
  * then lets the campaign through on a named override or skip like any rule.
  * The product's banned phrases from the page take the place of the ones in
- * Settings. The rules preview and the noise report know the check by its rule
+ * Settings. Its warning can be dismissed like any warning. The rules preview
+ * and the noise report know the check by its rule
  * id and name. Through the real server actions against a real database; only
  * Next's request context is mocked.
  */
@@ -174,7 +175,17 @@ describe("a team check on a campaign", () => {
     expect(describeEvent(skipped!.type, skipped!.payload, "Rita")).toBe("Rita set “No lifetime promises” as not applying to this campaign: A lifetime-deal campaign.");
   });
 
-  it("is counted in the noise report under its name", async () => {
+  it("can have its warning dismissed, and is counted in the noise report under its name", async () => {
+    await actAs("admin");
+    await m.rules.saveRuleStates({ scope: ids.vpn, states: {} });
+    await actAs("copywriter");
+    const skip = (await m.exceptions.ruleExceptionsFor(campaignId)).find((e) => e.kind === "skip")!;
+    await m.exceptions.withdrawRuleException(skip.id);
+    await save(lifetime("Forever safe, for the people you love"));
+    const item = await itemOf();
+    const { findings } = await m.exceptions.dismissFinding({ contentItemId: item.id, versionId: item.currentVersionId!, rule: RULE, fieldPath: "subjectOptions.0" });
+    expect(findings).toEqual([expect.objectContaining({ rule: RULE, level: "warn", span: "forever", dismissed: expect.objectContaining({ reason: "" }) })]);
+
     await actAs("admin");
     const { ruleNoiseReport } = await import("@/server/actions/rule-reports");
     expect((await ruleNoiseReport(90)).find((r) => r.rule === RULE)).toEqual({
@@ -184,6 +195,7 @@ describe("a team check on a campaign", () => {
       product: "NordVPN",
       fired: 1,
       campaigns: 1,
+      dismissed: 1,
       signedOffPast: 0,
       overridden: 1,
       skipped: 1,

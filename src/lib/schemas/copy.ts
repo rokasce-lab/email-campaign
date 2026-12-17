@@ -40,6 +40,12 @@ export const lintFinding = z.object({
   override: z.object({ id: z.string(), by: z.string(), reason: z.string(), at: z.string() }).optional(),
   /** A team check's good example from its page, shown beside the finding so the fix is in sight. */
   example: z.string().optional(),
+  /**
+   * Set when a named person dismissed this warning on its campaign, with an
+   * optional reason (empty when none was given). It still reads as a warning,
+   * marked as seen, until the field's text changes.
+   */
+  dismissed: z.object({ id: z.string(), by: z.string(), reason: z.string(), at: z.string() }).optional(),
 });
 export type LintFinding = z.infer<typeof lintFinding>;
 

@@ -11,13 +11,13 @@ import { fieldLabel } from "@/lib/field-labels";
 import { blankPayload } from "@/lib/schemas/blank";
 import { walkFields } from "@/lib/schemas/copy";
 import type { CopyField, CopyPayload, LintFinding } from "@/lib/schemas/copy";
-import type { Channel } from "@/lib/schemas/types";
+import type { Channel, ReasonCode } from "@/lib/schemas/types";
 import type { CampaignSpec } from "@/lib/spec/schema";
 import { suggestionsForItem } from "@/server/actions/ai";
 import { addQuotableFact } from "@/server/actions/campaigns";
 import type { CommentView } from "@/server/actions/comments";
 import { saveCopyVersion, setItemStatus } from "@/server/actions/copy";
-import { overrideFinding, skipRule } from "@/server/actions/rule-exceptions";
+import { dismissFinding, overrideFinding, skipRule } from "@/server/actions/rule-exceptions";
 import { ruleLabel } from "@/lib/rules/rule-states";
 import type { Rederived } from "@/server/copy/rederive";
 import { CommentThread } from "@/components/comment-thread";
@@ -25,6 +25,7 @@ import { EmailFields, FieldCommentContext, NotificationFields } from "@/componen
 import { REGENERATE_VOIDS_APPROVAL } from "@/components/copy-generation";
 import { CHANNEL_LABEL, type ItemView } from "@/components/copy-items";
 import { LintList } from "@/components/lint-list";
+import { ReasonPicker } from "@/components/reason-picker";
 import { Tabs } from "@/components/tabs";
 import { useAction } from "@/components/use-action";
 import { useConfirm } from "@/components/dialog";
@@ -65,7 +66,7 @@ export function ItemEditor({
   versions: VersionRow[];
   onDirtyChange: (dirty: boolean) => void;
   canEditBrief: boolean;
-  /** The viewer may move the campaign on, and so may override a finding or skip its rule. */
+  /** The viewer may move the campaign on, and so may override or dismiss a finding, or skip its rule. */
   canSetAside?: boolean;
   deal: CampaignSpec["details"]["deal"] | null;
   inReview: boolean;
@@ -166,16 +167,16 @@ export function ItemEditor({
         : null,
     [canComment, fields],
   );
-  // Overriding a finding or skipping its rule always carries the person's reason.
-  const [settingAside, setSettingAside] = useState<{ finding: LintFinding; kind: "override" | "skip" } | null>(null);
+  // Overriding a finding or skipping its rule always carries the person's reason; dismissing a warning may.
+  const [settingAside, setSettingAside] = useState<{ finding: LintFinding; kind: "override" | "dismiss" | "skip" } | null>(null);
   const [asideReason, setAsideReason] = useState("");
   const aside = useAction();
   const setAside = () =>
     aside.run(async () => {
       if (!settingAside) return;
       const { finding, kind } = settingAside;
-      if (kind === "override") {
-        const result = await overrideFinding({
+      if (kind === "override" || kind === "dismiss") {
+        const result = await (kind === "override" ? overrideFinding : dismissFinding)({
           contentItemId: item.id,
           versionId: item.versionId ?? "",
           rule: finding.rule,
@@ -347,7 +348,8 @@ export function ItemEditor({
           {
             id: "guardrails",
             label: "Guardrails",
-            badge: fails || lint.length,
+            // A dismissed warning stays listed but has been read, so it is not counted.
+            badge: fails || lint.filter((l) => !l.dismissed).length,
             badgeTone: fails ? "fail" : "warn",
             content: (
               <div className="card p-5">
@@ -363,6 +365,7 @@ export function ItemEditor({
                     canSetAside && !dirty && !newerSaved
                       ? {
                           onOverride: (finding) => setSettingAside({ finding, kind: "override" }),
+                          onDismiss: (finding) => setSettingAside({ finding, kind: "dismiss" }),
                           onSkip: (finding) => setSettingAside({ finding, kind: "skip" }),
                         }
                       : undefined
@@ -379,10 +382,12 @@ export function ItemEditor({
                     <label className="block bodyXsMedium">
                       {settingAside.kind === "override"
                         ? `Why may “${ruleLabel(settingAside.finding.rule)}” be let through here?`
-                        : `Why does “${ruleLabel(settingAside.finding.rule)}” not apply to this campaign?`}
+                        : settingAside.kind === "dismiss"
+                          ? `Why can “${ruleLabel(settingAside.finding.rule)}” stand here? (optional)`
+                          : `Why does “${ruleLabel(settingAside.finding.rule)}” not apply to this campaign?`}
                       <Input
                         size="sm" wrapperClassName="mt-1"
-                        required
+                        required={settingAside.kind !== "dismiss"}
                         autoFocus
                         maxLength={300}
                         value={asideReason}
@@ -390,18 +395,28 @@ export function ItemEditor({
                         placeholder={
                           settingAside.kind === "override"
                             ? "One line, e.g. legal approved this wording for the renewal campaign."
-                            : "One line, e.g. this campaign has no offer, so there is no price to quote."
+                            : settingAside.kind === "dismiss"
+                              ? "Leave empty, or one line, e.g. the partner's name is spelled in capitals."
+                              : "One line, e.g. this campaign has no offer, so there is no price to quote."
                         }
                       />
                     </label>
                     <p className="bodyXs text-tertiary">
                       {settingAside.kind === "override"
                         ? "Your name and reason are recorded and shown to reviewers. Editing this field brings the finding back."
-                        : "Silences this rule on every item of this campaign only. Your name and reason are recorded and shown to reviewers."}
+                        : settingAside.kind === "dismiss"
+                          ? "The warning stays listed as dismissed. Your name and any reason are recorded and shown to reviewers. Editing this field brings it back."
+                          : "Silences this rule on every item of this campaign only. Your name and reason are recorded and shown to reviewers."}
                     </p>
                     <div className="flex gap-2">
-                      <Button loading={aside.pending} startLoader type="submit" variant="accent" appearance="outline" size="sm" disabled={aside.pending || !asideReason.trim()}>
-                        {aside.pending ? "Saving…" : settingAside.kind === "override" ? "Override" : "Doesn’t apply here"}
+                      <Button loading={aside.pending} startLoader type="submit" variant="accent" appearance="outline" size="sm" disabled={aside.pending || (settingAside.kind !== "dismiss" && !asideReason.trim())}>
+                        {aside.pending
+                          ? "Saving…"
+                          : settingAside.kind === "override"
+                            ? "Override"
+                            : settingAside.kind === "dismiss"
+                              ? "Dismiss"
+                              : "Doesn’t apply here"}
                       </Button>
                       <Button type="button" variant="neutral" appearance="outline" size="sm" disabled={aside.pending} onClick={() => setSettingAside(null)}>
                         Cancel
@@ -460,6 +475,7 @@ function StatusButtons({ item }: { item: ItemView }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [line, setLine] = useState("");
+  const [reasonCode, setReasonCode] = useState<ReasonCode>("other");
   const lines = useMemo(
     () => walkFields(item.payload).filter((f) => f.field.source !== "library").map((f) => f.path),
     [item.payload],
@@ -498,10 +514,11 @@ function StatusButtons({ item }: { item: ItemView }) {
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
-              await setItemStatus(item.id, "changes_requested", { body: reason, fieldPath: line || null, versionId: item.versionId ?? "" });
+              await setItemStatus(item.id, "changes_requested", { body: reason, fieldPath: line || null, versionId: item.versionId ?? "", reasonCode });
               setAsking(false);
               setReason("");
               setLine("");
+              setReasonCode("other");
             });
           }}
         >
@@ -516,6 +533,7 @@ function StatusButtons({ item }: { item: ItemView }) {
               placeholder="Tell the requester what to change, e.g. the offer line must name the renewal price."
             />
           </label>
+          <ReasonPicker value={reasonCode} onChange={setReasonCode} />
           <label className="block bodyXsMedium">
             Which line (optional)
             <SelectField

@@ -6,6 +6,7 @@ import { Textarea } from "@aurora-reactkit/components/textarea";
 import { Button } from "@aurora-reactkit/components/button";
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "@/components/use-action";
+import { ReasonPicker } from "@/components/reason-picker";
 import { addComment, resolveComment, reopenComment } from "@/server/actions/comments";
 import { REASON_LABELS } from "@/lib/schemas/comment";
 import type { CommentView } from "@/server/actions/comments";
@@ -42,6 +43,7 @@ export function CommentThread({
   const { pending, error, run } = useAction();
   const [body, setBody] = useState("");
   const [fieldPath, setFieldPath] = useState("");
+  const [reasonCode, setReasonCode] = useState<ReasonCode>("other");
 
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -65,9 +67,11 @@ export function CommentThread({
         targetId: versionId,
         fieldPath: fieldPath || null,
         body,
+        reasonCode,
       });
       setBody("");
       setFieldPath("");
+      setReasonCode("other");
     });
 
   return (
@@ -166,6 +170,7 @@ export function CommentThread({
               ]}
             />
           </div>
+          <ReasonPicker value={reasonCode} onChange={setReasonCode} />
           <Textarea
             ref={box}
             size="sm"
