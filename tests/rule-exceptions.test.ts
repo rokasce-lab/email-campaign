@@ -239,3 +239,140 @@ describe("saying a rule does not apply to a campaign", () => {
     await expect(m.exceptions.skipRule({ campaignId, rule: "numeric_grounding", reason: "Fine." })).rejects.toThrow(/paused/);
   });
 });
+
+/** $0.89 is on no fact sheet. */
+const WRONG_PRICE = "Use the code NORDVIP at checkout and get it for just $0.99/month ($11.88 in total, VAT may apply, $0.89 after).";
+
+describe("an override and the finding it was given for", () => {
+  it("does not let through a price the fact sheet makes wrong after it was given", async () => {
+    const campaignId = await campaignAtPreview(m, actAs, "Override Facts", ids.vpn);
+    await actAs("retention");
+    const item = await itemOf(campaignId);
+    await m.copy.saveCopyVersion({ contentItemId: item.id, payload: goodCopy({ offerLine: WRONG_PRICE, header: "Family safety without surveillance" }) });
+    const withFinding = await itemOf(campaignId);
+    await m.exceptions.overrideFinding({
+      contentItemId: item.id,
+      versionId: withFinding.currentVersionId!,
+      rule: "numeric_grounding",
+      fieldPath: "body.offerLine",
+      reason: "The partner sets the after-price.",
+    });
+
+    // The total price on the fact sheet changes, so $11.88 in the offer line is now wrong too.
+    const { briefPayload } = await import("@/lib/schemas/brief");
+    const row = await m.db
+      .select({ id: m.schema.briefVersions.id, payload: m.schema.briefVersions.payload })
+      .from(m.schema.briefs)
+      .innerJoin(m.schema.briefVersions, eq(m.schema.briefVersions.id, m.schema.briefs.currentVersionId))
+      .where(eq(m.schema.briefs.campaignId, campaignId))
+      .get();
+    const payload = briefPayload.parse(row!.payload);
+    // Stands in for the requester editing the details: the same re-check runs on every brief save (server/brief/write-version.ts).
+    await m.db.update(m.schema.briefVersions).set({ payload: { ...payload, facts: { ...payload.facts, priceTotal: "$15.48" } } as never }).where(eq(m.schema.briefVersions.id, row!.id));
+    const { relintCurrentVersion } = await import("@/server/copy/write-version");
+    const lint = await relintCurrentVersion((await m.db.query.contentItems.findFirst({ where: eq(m.schema.contentItems.id, item.id) }))!);
+
+    const offer = lint.filter((f) => f.rule === "numeric_grounding" && f.fieldPath === "body.offerLine");
+    expect(offer.find((f) => f.span === "$0.89")).toMatchObject({ level: "warn", override: { reason: "The partner sets the after-price." } });
+    expect(offer.find((f) => f.span === "$11.88")).toMatchObject({ level: "fail" });
+    expect(offer.find((f) => f.span === "$11.88")?.override).toBeUndefined();
+    await expect(m.campaigns.moveCampaign(campaignId, "COPY_REVIEW")).rejects.toThrow(/Fix these first/);
+    expect(await status(m, campaignId)).toBe("PREVIEW");
+  });
+
+  it("covers only the one of two findings in a field it was given for, and says which", async () => {
+    const campaignId = await campaignAtPreview(m, actAs, "Override Two Prices", ids.vpn);
+    await actAs("retention");
+    const item = await itemOf(campaignId);
+    const twoWrong = "Use the code NORDVIP at checkout and get it for just $0.99/month ($11.88 in total, VAT may apply, $0.89 after, $0.79 later).";
+    const saved = await m.copy.saveCopyVersion({ contentItemId: item.id, payload: goodCopy({ offerLine: twoWrong }) });
+    expect(saved.findings.filter((f) => f.rule === "numeric_grounding").map((f) => f.span)).toEqual(["$0.89", "$0.79"]);
+
+    const { findings } = await m.exceptions.overrideFinding({
+      contentItemId: item.id,
+      versionId: (await itemOf(campaignId)).currentVersionId!,
+      rule: "numeric_grounding",
+      fieldPath: "body.offerLine",
+      findingKey: "$0.79",
+      reason: "The later price is the partner's.",
+    });
+    expect(findings.find((f) => f.span === "$0.79")).toMatchObject({ level: "warn", override: expect.anything() });
+    expect(findings.find((f) => f.span === "$0.89")).toMatchObject({ level: "fail" });
+    await expect(
+      m.exceptions.overrideFinding({
+        contentItemId: item.id,
+        versionId: (await itemOf(campaignId)).currentVersionId!,
+        rule: "numeric_grounding",
+        fieldPath: "body.offerLine",
+        findingKey: "$9.99",
+        reason: "Fine.",
+      }),
+    ).rejects.toThrow(/no longer blocks/);
+
+    const stored = await m.db.query.ruleExceptions.findMany({ where: eq(m.schema.ruleExceptions.campaignId, campaignId) });
+    expect(stored).toEqual([expect.objectContaining({ kind: "override", findingKey: "$0.79", step: "PREVIEW" })]);
+    expect((await m.exceptions.ruleExceptionsFor(campaignId))[0].lapsed).toBe(false);
+  });
+});
+
+describe("exceptions and the campaign's step", () => {
+  it("lapse when given at Copywriter review and the campaign goes back to Preview", async () => {
+    const comments = await import("@/server/actions/comments");
+    const campaignId = await campaignAtPreview(m, actAs, "Skip Lapses", ids.vpn);
+    await actAs("retention");
+    const item = await itemOf(campaignId);
+    await m.copy.saveCopyVersion({ contentItemId: item.id, payload: goodCopy({ paragraph: BANNED }) });
+    await m.exceptions.overrideFinding({
+      contentItemId: item.id,
+      versionId: (await itemOf(campaignId)).currentVersionId!,
+      rule: "banned_phrase",
+      fieldPath: "body.paragraphs.0",
+      reason: "Legal approved this claim.",
+    });
+    await m.campaigns.moveCampaign(campaignId, "COPY_REVIEW");
+
+    // At Preview the copywriter could not do this: they cannot move a campaign on from Preview.
+    await actAs("copywriter");
+    await m.exceptions.skipRule({ campaignId, rule: "numeric_grounding", reason: "Prices are checked by finance." });
+    expect((await m.db.query.ruleExceptions.findMany({ where: eq(m.schema.ruleExceptions.campaignId, campaignId) })).map((e) => [e.kind, e.step])).toEqual([
+      ["override", "PREVIEW"],
+      ["skip", "COPY_REVIEW"],
+    ]);
+    const current = await itemOf(campaignId);
+    await comments.addComment({ campaignId, targetType: "content_version", targetId: current.currentVersionId!, fieldPath: null, body: "Tighten the opening." });
+    await m.campaigns.moveCampaign(campaignId, "PREVIEW");
+    expect(await status(m, campaignId)).toBe("PREVIEW");
+
+    // The copywriter's skip is gone; the requester's own override from Preview stays.
+    expect((await m.exceptions.ruleExceptionsFor(campaignId)).map((e) => e.kind)).toEqual(["override"]);
+    const [lapsed] = await eventsOf(campaignId, "rule.exceptions_lapsed");
+    expect(describeEvent(lapsed.type, lapsed.payload, "Rita")).toBe(
+      "The campaign went back to Preview, so 1 override, dismissal or skip given at Copywriter review lapsed",
+    );
+
+    // Back at Preview, a price on no fact sheet holds the campaign again.
+    await actAs("retention");
+    const saved = await m.copy.saveCopyVersion({ contentItemId: item.id, payload: goodCopy({ paragraph: BANNED, offerLine: WRONG_PRICE }) });
+    expect(saved.findings).toContainEqual(expect.objectContaining({ rule: "numeric_grounding", level: "fail" }));
+    await expect(m.campaigns.moveCampaign(campaignId, "COPY_REVIEW")).rejects.toThrow(/Fix these first/);
+  });
+
+  it("are refused at Output, where the copy is signed off", async () => {
+    const campaignId = await campaignAtPreview(m, actAs, "Exceptions At Output", ids.vpn);
+    await actAs("retention");
+    const item = await itemOf(campaignId);
+    await m.copy.saveCopyVersion({ contentItemId: item.id, payload: goodCopy() });
+    await m.campaigns.moveCampaign(campaignId, "COPY_REVIEW");
+    await actAs("copywriter");
+    await m.campaigns.moveCampaign(campaignId, "OUTPUT");
+    expect(await status(m, campaignId)).toBe("OUTPUT");
+
+    await actAs("retention");
+    const versionId = (await itemOf(campaignId)).currentVersionId!;
+    const ask = { contentItemId: item.id, versionId, rule: "spam_lexicon", fieldPath: "header", reason: "Fine." };
+    await expect(m.exceptions.skipRule({ campaignId, rule: "numeric_grounding", reason: "Fine." })).rejects.toThrow(/At Output the copy is signed off/);
+    await expect(m.exceptions.overrideFinding(ask)).rejects.toThrow(/At Output the copy is signed off/);
+    await expect(m.exceptions.dismissFinding(ask)).rejects.toThrow(/At Output the copy is signed off/);
+    expect(await m.exceptions.ruleExceptionsFor(campaignId)).toEqual([]);
+  });
+});

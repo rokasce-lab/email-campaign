@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { KIT_INFO, slotTakes, TEMPLATE_KITS, templateKitOf, type TemplateKitId } from "@/lib/template-kits";
 import { teamRuleStates, type RuleStates } from "./rule-states";
-import { listEntries, pageLimits, teamChecks, type PageLimits, type TeamCheck } from "./team-checks";
+import type { Limits } from "@/server/guardrails/lint";
+import { limitsOutOfOrder, listEntries, orderedLimits, PAGE_LIMITS, pageLimits, teamChecks, type PageLimits, type TeamCheck } from "./team-checks";
 
 /**
  * The retention team's own rules, read from their pages (a PDF export today,
@@ -192,6 +193,19 @@ export const sectionHeld = (set: RulesProposal, section: RuleSection): boolean =
   return value !== null;
 };
 
+/** The sections a page gives in a table of their own, which it can clear by keeping the table with only its first row. */
+export const CLEARABLE_SECTIONS = ["bannedPhrases", "warningPhrases", "allowedLinks", "disclaimerWording", "checks"] as const satisfies readonly RuleSection[];
+
+/**
+ * Whether a page clears a section: its table is there with only its first
+ * row, read as an empty list. Saving such a page removes what that section
+ * held for its products, as if no page had given it.
+ */
+export const sectionCleared = (set: RulesProposal, section: RuleSection): boolean => {
+  const value = set[section];
+  return (CLEARABLE_SECTIONS as readonly RuleSection[]).includes(section) && Array.isArray(value) && value.length === 0;
+};
+
 export const teamRules = z.object({
   all: rulesProposal.prefault({}),
   products: z.record(z.string(), rulesProposal).default({}),
@@ -277,7 +291,8 @@ export type ProductRules = {
  * the visual ones the General page gives. Each list is the product's own when
  * its page gives one, or else the General page's. Checks are filled by rule, so
  * a product page can change one of the General page's checks by giving it the
- * same name, and limits one by one.
+ * same name, and limits one by one, with a lower limit kept from landing above
+ * the upper one the other page sets.
  */
 export function rulesFor(rules: TeamRules, productId: string | null | undefined): ProductRules {
   const all = rules.all;
@@ -302,8 +317,30 @@ export function rulesFor(rules: TeamRules, productId: string | null | undefined)
     allowedLinks: list(own?.allowedLinks, all.allowedLinks),
     disclaimerWording: list(own?.disclaimerWording, all.disclaimerWording),
     checks: [...(own?.checks ?? []), ...(all.checks ?? []).filter((c) => !own?.checks?.some((o) => o.id === c.id))],
-    limits: Object.keys(limits).length ? limits : null,
+    limits: Object.keys(limits).length ? orderedLimits(limits, limits) : null,
   };
+}
+
+/**
+ * Why these rules would leave a campaign's limits out of order once the
+ * General page's, its product page's and Settings' are put together, for the
+ * campaigns of `only` (a product, or "all" for every one) or of every product.
+ * Each page checks its own pairs when it is read; this checks them across
+ * pages and Settings, said for the person saving.
+ */
+export function limitConflicts(rules: TeamRules, settings: Limits, products: Product[], only?: RuleScope): string[] {
+  const ids = only && only !== "all" ? [only] : [null, ...products.map((p) => p.id).filter((id) => rules.products[id]?.limits)];
+  const problems = ids.flatMap((id) => {
+    const pages: PageLimits = { ...rules.all.limits, ...(id ? rules.products[id]?.limits : undefined) };
+    const merged: Limits = { ...settings, ...pages };
+    const who = id ? `${scopeLabel(id, products)} campaigns` : "Campaigns";
+    const from = id ? "the General page, their product's page and Settings" : "the General page and Settings";
+    return limitsOutOfOrder(merged, pages).map(
+      ([low, high]) =>
+        `${who} would get "${PAGE_LIMITS[low].label}" ${merged[low]}, above "${PAGE_LIMITS[high].label}" ${merged[high]}, from ${from} together. Change one so the first is not above the second.`,
+    );
+  });
+  return [...new Set(problems)];
 }
 
 const list = (own: string[] | null | undefined, all: string[] | null): string[] | null => (own?.length ? own : all?.length ? all : null);

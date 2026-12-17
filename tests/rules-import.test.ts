@@ -335,3 +335,64 @@ describe("importing the team's rules", () => {
     });
   });
 });
+
+describe("what a page clears, limits across pages, and removing every rule", () => {
+  const vpnPage = (proposal: Partial<RulesProposal>) => ({
+    title: "Knowledge base (VPN)",
+    origin: { kind: "confluence", pageId: "vpn-page", version: null },
+    proposal: { naming: null, footerBlocks: null, buttonColours: null, ...NO_LISTS, ...proposal },
+    scope: product.vpn,
+  });
+
+  it("clears a list a page's table is left empty for, keeps the rest, and says so in the version", async () => {
+    await actAs("admin");
+    expect(await m.rules.saveTeamRules(vpnPage({ allowedLinks: ["https://nordvpn.com"], bannedPhrases: ["unhackable"] }))).toMatchObject({ ok: true });
+    expect(rulesFor(await m.rules.readTeamRules(), product.vpn)).toMatchObject({ allowedLinks: ["https://nordvpn.com"], bannedPhrases: ["unhackable"] });
+
+    // The Allowed links table is left with only its first row; the page has no Banned phrases table any more.
+    const cleared = await m.rules.saveTeamRules(vpnPage({ allowedLinks: [] }));
+    expect(cleared).toMatchObject({ ok: true, version: expect.any(Number) });
+    const rules = await m.rules.readTeamRules();
+    expect(rulesFor(rules, product.vpn)).toMatchObject({ allowedLinks: null, bannedPhrases: ["unhackable"] });
+    expect(rules.products[product.vpn].allowedLinks).toBeNull();
+    const sections = rules.sources.filter((s) => s.scope === product.vpn).map((s) => s.section);
+    expect(sections).toContain("bannedPhrases");
+    expect(sections).not.toContain("allowedLinks");
+    expect((await m.rules.listTeamRulesVersions())[0].summary).toBe('"Knowledge base (VPN)": allowed links cleared for NordVPN.');
+    expect(await m.rules.saveTeamRules(vpnPage({ allowedLinks: [] })), "clearing it again changes nothing").toEqual({ ok: true, version: null });
+  });
+
+  it("refuses limits that would be out of order with another page's or Settings', and Settings out of order with a page's", async () => {
+    await actAs("admin");
+    const general = { title: "Knowledge base (General)", origin: { kind: "confluence", pageId: "general-page", version: null }, scope: "all" };
+    expect(await m.rules.saveTeamRules({ ...general, proposal: { naming: null, footerBlocks: null, buttonColours: null, ...NO_LISTS, limits: { subjectTarget: 70 } } })).toMatchObject({ ok: true });
+    expect(await m.rules.saveTeamRules(vpnPage({ limits: { subjectMax: 40 } }))).toEqual({
+      ok: false,
+      error: 'NordVPN campaigns would get "Subject, target characters" 70, above "Subject, maximum characters" 40, from the General page, their product\'s page and Settings together. Change one so the first is not above the second.',
+    });
+    expect(rulesFor(await m.rules.readTeamRules(), product.vpn).limits).toEqual({ subjectTarget: 70 });
+    expect(await m.rules.saveTeamRules(vpnPage({ limits: { subjectMax: 40, subjectTarget: 35 } }))).toMatchObject({ ok: true });
+
+    const admin = await import("@/server/actions/admin");
+    const { getConfig } = await import("@/server/config");
+    const settings = (await getConfig()).limits;
+    expect(await admin.updateJsonSetting("limits", JSON.stringify({ ...settings, subjectMax: 60 }))).toEqual({
+      ok: false,
+      error: 'Campaigns would get "Subject, target characters" 70, above "Subject, maximum characters" 60, from the General page and Settings together. Change one so the first is not above the second.',
+    });
+    expect(await admin.updateJsonSetting("limits", JSON.stringify({ ...settings, subjectMax: 80 }))).toEqual({ ok: true });
+  });
+
+  it("keeps the rule states an admin set when every rule is removed", async () => {
+    await actAs("admin");
+    expect(await m.rules.saveRuleStates({ scope: "all", states: { spam_lexicon: "block" } })).toMatchObject({ ok: true });
+    expect(await m.rules.saveRuleStates({ scope: product.vpn, states: { banned_phrase: "off" } })).toMatchObject({ ok: true });
+    const removed = await m.rules.removeAllTeamRules();
+    expect(removed).toMatchObject({ ok: true, version: expect.any(Number) });
+    const rules = await m.rules.readTeamRules();
+    expect(rules.ruleStates).toEqual({ all: { spam_lexicon: "block" }, products: { [product.vpn]: { banned_phrase: "off" } } });
+    expect(rules.all).toEqual(parseTeamRules(undefined, [])!.all);
+    expect(rules.products).toEqual({});
+    expect(rules.sources).toEqual([]);
+  });
+});

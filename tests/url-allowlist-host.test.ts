@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { briefFacts } from "@/lib/schemas/brief";
 import { checkUrls } from "@/server/guardrails/urls";
+import { allowedLink } from "@/server/rules/check-tables";
 
 const facts = briefFacts.parse({
   urls: [
@@ -45,5 +46,36 @@ describe("domains written without https://", () => {
   });
   it("does not read abbreviations as sites", () => {
     expect(flaggedDeep("e.g. at 9 a.m., i.e. today, in the U.S. and the U.K.")).toEqual([]);
+  });
+});
+
+describe("a site a page allows", () => {
+  const none = briefFacts.parse({ urls: [] });
+  const site = allowedLink("nordvpn.com");
+  const page = allowedLink("https://support.nordvpn.com/billing");
+  const allowed = ["url" in site ? site.url : "", "url" in page ? page.url : ""];
+  const flaggedWith = (text: string) => checkUrls(text, none, "body", allowed).filter((f) => f.rule === "url_allowlist").map((f) => f.span);
+
+  it("allows every page on it, written with www. or without, as a full link or bare", () => {
+    expect(allowed[0]).toBe("https://nordvpn.com");
+    expect(flaggedWith("See https://www.nordvpn.com/pricing")).toEqual([]);
+    expect(flaggedWith("See https://nordvpn.com/pricing")).toEqual([]);
+    expect(flaggedWith("See www.nordvpn.com/pricing")).toEqual([]);
+  });
+
+  it("keeps an allowed address to its own host and the pages under it", () => {
+    expect(flaggedWith("See https://support.nordvpn.com/billing/refunds")).toEqual([]);
+    expect(flaggedWith("See https://www.support.nordvpn.com/billing")).toEqual(["https://www.support.nordvpn.com/billing"]);
+    expect(flaggedWith("See https://support.nordvpn.com/other")).toEqual(["https://support.nordvpn.com/other"]);
+  });
+
+  it("allows no other site, nor its look-alikes, nor a link with credentials", () => {
+    expect(flaggedWith("See https://www.nordvpn.com.evil.io/x")).toEqual(["https://www.nordvpn.com.evil.io/x"]);
+    expect(flaggedWith("See https://nordvpn.com@evil.io/x")).toEqual(["https://nordvpn.com@evil.io/x"]);
+    expect(flaggedWith("See https://www.nordvpn.com:8443/x")).toEqual(["https://www.nordvpn.com:8443/x"]);
+  });
+
+  it("leaves a fact-sheet link to its exact host, as before", () => {
+    expect(flagged("See https://www.nordvpn.com/pricing")).toEqual(["https://www.nordvpn.com/pricing"]);
   });
 });

@@ -1,6 +1,7 @@
 import {
   namingProblems,
   RULE_SECTIONS,
+  sectionCleared,
   sectionHeld,
   type NamingRules,
   type RuleOrigin,
@@ -41,7 +42,7 @@ export async function propose(page: RulePage): Promise<RuleImport> {
   const templateSlots = page.content.type === "html" ? readTemplateSlots(page.content.html) : null;
   const p: RulesProposal = { ...NO_SET, ...read.proposal, ...guidance.found, templateSlots, ...tables.found };
   // A page whose only examples or checks are all refused has something to fix, not nothing to read.
-  if (covers(p).length === 0 && guidance.problems.length === 0 && tables.problems.length === 0)
+  if (covers(p).length === 0 && clears(p).length === 0 && guidance.problems.length === 0 && tables.problems.length === 0)
     return {
       ok: false,
       noRules: true,
@@ -59,6 +60,9 @@ export async function propose(page: RulePage): Promise<RuleImport> {
 
 /** The sections a page states something for. */
 export const covers = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s));
+
+/** The sections a page clears, with a table left with only its first row. */
+export const clears = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionCleared(p, s));
 
 export const NO_SET: RulesProposal = {
   naming: null,
@@ -94,8 +98,9 @@ export function withOptionalFrom(naming: NamingRules, chosen: NamingRules | null
   return { ...naming, parts: naming.parts.map((p) => ({ ...p, optional: optional.get(p.label) ?? p.optional })) };
 }
 
-/** Whether saving this section of a reading would change nothing. */
+/** Whether saving this section of a reading would change nothing; a cleared section is the same as one nothing is saved for. */
 export function sameAsInUse(inUse: RulesProposal, read: RulesProposal, section: RuleSection): boolean {
+  if (sectionCleared(read, section)) return !sectionHeld(inUse, section);
   const next = section === "naming" && read.naming ? withOptionalFrom(read.naming, inUse.naming) : read[section];
   return ruleContentOf(inUse[section]) === ruleContentOf(next);
 }

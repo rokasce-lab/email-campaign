@@ -40,6 +40,7 @@ import { imageProvider } from "./provider";
 import { composeWithoutModel, currentDescriber, VISUAL_PROMPT_VERSION, type DescribeInput, type ReferenceImage } from "./describe-references";
 import { getConfig } from "@/server/config";
 import { guidanceFor } from "@/server/ai/guidance";
+import { teamRulesVersionInUse } from "@/server/rules/version";
 import { directionFromDetails } from "./draft-description";
 
 export type GenerateVisualArgs = {
@@ -170,6 +171,7 @@ export async function generateVisual(args: GenerateVisualArgs): Promise<Generate
       purpose: "visual",
       model: provider.name,
       promptVersion: VISUAL_PROMPT_VERSION,
+      teamRulesVersion: await teamRulesVersionInUse(),
       // Both calls' usage, summed: the describer's text tokens and the image
       // model's image tokens are one generation to the person paying for it.
       inputTokens: sumCost(describeMeta?.inputTokens ?? null, result.ok ? result.meta.inputTokens : null),

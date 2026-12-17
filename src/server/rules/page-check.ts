@@ -3,7 +3,7 @@ import { RULE_SECTIONS, rulesFor, scopeFromTitle, scopeLabel, slotKitsFor, templ
 import { readCheckTables } from "./check-tables";
 import { readGuidance } from "./guidance";
 import { pageGaps, pageSections, type PageGap } from "./outline";
-import { covers, NO_SET, sameAsInUse, setOf } from "./reading";
+import { clears, covers, NO_SET, sameAsInUse, setOf } from "./reading";
 
 /**
  * One rule section on one page. "waiting" was read but is not what campaigns
@@ -33,7 +33,7 @@ export function pageReport(
 ): PageReport {
   const scope = scopeFromTitle(page.title, products);
   const own = scope ? setOf(current, scope) : NO_SET;
-  const present = covers(reading.proposal);
+  const present = [...covers(reading.proposal), ...clears(reading.proposal)];
   const sections = pageSections(page.html);
 
   // The AI words a note differently each time, so rules saved from this very version of the page are in use whatever this reading says.

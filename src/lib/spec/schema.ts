@@ -76,6 +76,12 @@ export const EMAIL_TEMPLATES = [
   "spot_image",
 ] as const;
 export const BADGES = ["personal_offer", "black_friday"] as const;
+/**
+ * The badge pick that says the email goes without one, whatever the team's
+ * pages set as the product's default badge. Kept as such, so it is not read as
+ * no pick; specs saved while an earlier "None" option existed stored the same.
+ */
+export const NO_BADGE = "none";
 export const DISCLAIMERS = ["currency", "x_sell", "subscription_time"] as const;
 export const MESSAGE_TYPES = ["transactional", "marketing"] as const;
 export const MARKETING_KINDS = ["deal"] as const;
@@ -154,7 +160,7 @@ export const campaignDetails = z.object({
         text: z.enum(["", ...TEXT_STYLES]).default(""),
         image: z.enum(["", ...IMAGE_PLACEMENTS]).default(""),
         imageLocation: text(),
-        badge: optionalChoice(BADGES).prefault({}),
+        badge: optionWithOther([NO_BADGE, ...BADGES]).prefault({}),
         /** What the requester typed for an Other template, before the two choices; kept for the brief. */
         templateNote: text(),
         /**

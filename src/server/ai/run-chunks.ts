@@ -13,6 +13,7 @@ import {
 import { resolveDraft } from "@/server/copy/resolve-draft";
 import type { Chunk } from "@/server/ai/plan-chunks";
 import { PROMPT_VERSION } from "@/server/ai/prompt";
+import { teamRulesVersionInUse } from "@/server/rules/version";
 import type { CopyDraftPackage } from "@/lib/schemas/copy-draft";
 import {
   axesFor,
@@ -106,7 +107,7 @@ export async function runChunks(args: {
 
   const parent =
     chunks.length > 1
-      ? (await db.insert(aiGenerations).values({ campaignId, purpose, model: provider.name, promptVersion: PROMPT_VERSION, parentGenerationId: request.parentGenerationId ?? null }).returning())[0]
+      ? (await db.insert(aiGenerations).values({ campaignId, purpose, model: provider.name, promptVersion: PROMPT_VERSION, teamRulesVersion: await teamRulesVersionInUse(), parentGenerationId: request.parentGenerationId ?? null }).returning())[0]
       : null;
 
   const outcomes: Array<{ chunk: Chunk; result: GenerateResult }> = [];

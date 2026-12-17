@@ -49,6 +49,14 @@ export const lintFinding = z.object({
 });
 export type LintFinding = z.infer<typeof lintFinding>;
 
+/**
+ * Which finding an override or a dismissal is for: its offending words, or its
+ * detail when it names none. Two findings of one rule on one field differ
+ * here, so setting one aside leaves the other, and a finding the fact sheet
+ * changes into another is a new one.
+ */
+export const findingKey = (f: Pick<LintFinding, "span" | "detail">): string => f.span ?? f.detail;
+
 export const copyField = z.object({
   text: z.string(),
   /**

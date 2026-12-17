@@ -9,13 +9,13 @@ import { requireUser, type SessionUser } from "@/server/auth";
 import { userError } from "@/server/user-error";
 import { insertEvent } from "@/server/workflow/event-row";
 import { pausedFor } from "@/server/workflow/rights";
-import { positionOf, STATE_LABELS, TERMINAL_STATES } from "@/server/workflow/states";
+import { positionOf, STATE_LABELS, TERMINAL_STATES, type CampaignState } from "@/server/workflow/states";
 import { canAdvance } from "@/server/workflow/transitions";
 import { relintCurrentVersion } from "@/server/copy/write-version";
 import { itemLabel } from "@/server/copy/expected-cells";
 import { fieldHash } from "@/server/guardrails/exceptions";
 import { isGuardrailRule, isTeamRuleId, ruleLabel } from "@/lib/rules/rule-states";
-import type { LintFinding } from "@/lib/schemas/copy";
+import { findingKey, type LintFinding } from "@/lib/schemas/copy";
 import { currentBrief } from "@/server/actions/copy";
 
 /**
@@ -44,16 +44,26 @@ const parseReason = (value: unknown): string => {
 const parseOptionalReason = (value: unknown): string =>
   value === undefined || value === null || (typeof value === "string" && !value.trim()) ? "" : parseReason(value);
 
-/** The person may move this campaign on from where it stands; refused in their words otherwise. */
-async function requireAdvance(campaignId: string, user: SessionUser): Promise<void> {
+/** The person may move this campaign on from where it stands; refused in their words otherwise. Returns the step it stands at. */
+async function requireAdvance(campaignId: string, user: SessionUser): Promise<CampaignState> {
   const campaign = await db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) });
   if (!campaign) throw userError("Campaign not found");
   const at = positionOf(campaign);
-  if (canAdvance(at, user.role)) return;
+  if (canAdvance(at, user.role)) return at.status;
   if (at.paused) throw userError(pausedFor("set a guardrail aside", user.role));
   if (TERMINAL_STATES.includes(at.status))
     throw userError(`The campaign is ${STATE_LABELS[at.status].toLowerCase()}; nothing on it changes any more.`);
   throw userError(`At ${STATE_LABELS[at.status]}, only someone who can move the campaign on can set a guardrail aside.`);
+}
+
+/**
+ * A new override, dismissal or skip may be given up to Copywriter review. At
+ * Output the copy is signed off, and its findings stay as the copywriter
+ * signed past them; reopening the copy is how they change.
+ */
+function refuseAfterSignOff(step: CampaignState): void {
+  if (step === "OUTPUT")
+    throw userError("At Output the copy is signed off, so its guardrails stay as they were signed. Reopen the copy to set one aside.");
 }
 
 /** Every item's findings after a re-check, keyed by item id. */
@@ -69,27 +79,35 @@ async function relint(campaignId: string, onlyItemId?: string | null): Promise<R
 
 const STALE = "This copy changed since you opened it. Reload to see its current findings.";
 
+/** The findings of this rule on this field, and only the one named when `key` is given (`findingKey`). */
+const findingsOn = (lint: LintFinding[] | null, rule: string, path: string | null, key: string | null | undefined): LintFinding[] =>
+  (lint ?? []).filter((f) => f.rule === rule && (f.fieldPath ?? null) === path && (key == null || findingKey(f) === key));
+
 /**
  * Lets one blocking finding through: the rule on this item's field, for the
- * field's text as it is now. Editing that field brings the finding back.
+ * finding named by `findingKey` (the first such finding when none is named)
+ * and the field's text as it is now. Editing that field brings the finding
+ * back, and any other finding of the rule there still blocks.
  */
 export async function overrideFinding(args: {
   contentItemId: string;
   versionId: string;
   rule: string;
   fieldPath: string | null;
+  findingKey?: string | null;
   reason: string;
 }): Promise<{ findings: LintFinding[] }> {
   const user = await requireUser();
   const item = await db.query.contentItems.findFirst({ where: eq(contentItems.id, args.contentItemId) });
   if (!item) throw userError("Content item not found");
-  await requireAdvance(item.campaignId, user);
+  const step = await requireAdvance(item.campaignId, user);
+  refuseAfterSignOff(step);
   const why = parseReason(args.reason);
   if (!item.currentVersionId || item.currentVersionId !== args.versionId) throw userError(STALE);
   const version = await db.query.contentVersions.findFirst({ where: eq(contentVersions.id, item.currentVersionId) });
   if (!version) throw userError(STALE);
   const path = args.fieldPath || null;
-  const blocking = (version.lint ?? []).some((f) => f.rule === args.rule && (f.fieldPath ?? null) === path && f.level === "fail");
+  const blocking = findingsOn(version.lint, args.rule, path, args.findingKey).find((f) => f.level === "fail");
   if (!blocking) throw userError("That finding no longer blocks this copy. Reload to see its current findings.");
 
   db.transaction((tx) => {
@@ -102,6 +120,8 @@ export async function overrideFinding(args: {
         contentItemId: item.id,
         fieldPath: path,
         fieldHash: fieldHash(version.payload, path),
+        findingKey: findingKey(blocking),
+        step,
         reason: why,
         createdBy: user.id,
       })
@@ -121,28 +141,33 @@ export async function overrideFinding(args: {
 
 /**
  * Records that one warning was read and let stand: the rule on this item's
- * field, for the field's text as it is now. The warning stays on screen,
- * marked with who dismissed it; editing that field brings it back unmarked.
+ * field, for the warning named by `findingKey` (the first one not yet
+ * dismissed when none is named) and the field's text as it is now. The
+ * warning stays on screen, marked with who dismissed it; editing that field
+ * brings it back unmarked.
  */
 export async function dismissFinding(args: {
   contentItemId: string;
   versionId: string;
   rule: string;
   fieldPath: string | null;
+  findingKey?: string | null;
   reason?: string | null;
 }): Promise<{ findings: LintFinding[] }> {
   const user = await requireUser();
   const item = await db.query.contentItems.findFirst({ where: eq(contentItems.id, args.contentItemId) });
   if (!item) throw userError("Content item not found");
-  await requireAdvance(item.campaignId, user);
+  const step = await requireAdvance(item.campaignId, user);
+  refuseAfterSignOff(step);
   const why = parseOptionalReason(args.reason);
   if (!item.currentVersionId || item.currentVersionId !== args.versionId) throw userError(STALE);
   const version = await db.query.contentVersions.findFirst({ where: eq(contentVersions.id, item.currentVersionId) });
   if (!version) throw userError(STALE);
   const path = args.fieldPath || null;
-  const finding = (version.lint ?? []).find((f) => f.rule === args.rule && (f.fieldPath ?? null) === path && f.level === "warn" && !f.override);
-  if (!finding) throw userError("That warning is no longer on this copy. Reload to see its current findings.");
-  if (finding.dismissed) throw userError("That warning is already dismissed. Reload to see its current findings.");
+  const warnings = findingsOn(version.lint, args.rule, path, args.findingKey).filter((f) => f.level === "warn" && !f.override);
+  if (!warnings.length) throw userError("That warning is no longer on this copy. Reload to see its current findings.");
+  const finding = warnings.find((f) => !f.dismissed);
+  if (!finding) throw userError("That warning is already dismissed. Reload to see its current findings.");
 
   db.transaction((tx) => {
     const row = tx
@@ -154,6 +179,8 @@ export async function dismissFinding(args: {
         contentItemId: item.id,
         fieldPath: path,
         fieldHash: fieldHash(version.payload, path),
+        findingKey: findingKey(finding),
+        step,
         reason: why,
         createdBy: user.id,
       })
@@ -175,7 +202,8 @@ export async function dismissFinding(args: {
 export async function skipRule(args: { campaignId: string; rule: string; reason: string }): Promise<{ findings: Relinted }> {
   const user = await requireUser();
   if (!isGuardrailRule(args.rule) && !isTeamRuleId(args.rule)) throw userError("The app has no such rule. Reload the page and try again.");
-  await requireAdvance(args.campaignId, user);
+  const step = await requireAdvance(args.campaignId, user);
+  refuseAfterSignOff(step);
   const why = parseReason(args.reason);
 
   db.transaction((tx) => {
@@ -194,7 +222,7 @@ export async function skipRule(args: { campaignId: string; rule: string; reason:
     if (already) throw userError(`“${ruleLabel(args.rule)}” is already set as not applying to this campaign.`);
     const row = tx
       .insert(ruleExceptions)
-      .values({ campaignId: args.campaignId, kind: "skip", rule: args.rule, reason: why, createdBy: user.id })
+      .values({ campaignId: args.campaignId, kind: "skip", rule: args.rule, step, reason: why, createdBy: user.id })
       .returning({ id: ruleExceptions.id })
       .get();
     insertEvent(tx, {
@@ -247,7 +275,7 @@ export type RuleExceptionView = {
   reason: string;
   byName: string;
   createdAt: Date;
-  /** An override or dismissal whose field has changed since: it applies to nothing now. */
+  /** An override or dismissal whose field has changed since, or whose finding is gone from it: it applies to nothing now. */
   lapsed: boolean;
 };
 
@@ -281,7 +309,11 @@ export async function ruleExceptionsFor(campaignId: string): Promise<RuleExcepti
       reason: row.reason,
       byName,
       createdAt: row.createdAt,
-      lapsed: row.kind !== "skip" && (!version || fieldHash(version.payload, row.fieldPath) !== row.fieldHash),
+      lapsed:
+        row.kind !== "skip" &&
+        (!version ||
+          fieldHash(version.payload, row.fieldPath) !== row.fieldHash ||
+          (row.findingKey !== null && findingsOn(version.lint, row.rule, row.fieldPath, row.findingKey).length === 0)),
     });
   }
   return views;

@@ -15,7 +15,7 @@ import {
   type TeamCheck,
 } from "@/lib/rules/team-checks";
 import { ruleLabel } from "@/lib/rules/rule-states";
-import { NO_RULES, parseTeamRules, rulesFor, ruleStatesFor, teamRules } from "@/lib/rules/team-rules";
+import { limitConflicts, NO_RULES, parseTeamRules, rulesFor, ruleStatesFor, sectionCleared, teamRules } from "@/lib/rules/team-rules";
 import { copyPayload, type CopyPayload, type EmailCopy } from "@/lib/schemas/copy";
 import { heypoloEmail, heypoloFacts } from "./fixtures";
 
@@ -78,6 +78,23 @@ describe("reading phrase lists and allowed links from a page's tables", () => {
     expect(readCheckTables(table(["Warning phrases"], ...many)).problems.map((p) => p.text)).toEqual([
       'The page lists 201 entries under "Warning phrases"; the app reads up to 200.',
     ]);
+  });
+
+  it("reads a list or checks table left with only its first row as clearing it, and leaves a missing one be", () => {
+    const { found, problems } = readCheckTables(`<h2>Links</h2>${table(["Allowed links", "What it is"])}<h2>Checks</h2>${table(CHECK_HEAD)}${table(["Banned phrases"], ["", ""])}`);
+    expect(problems).toEqual([]);
+    expect(found).toEqual({ bannedPhrases: [], warningPhrases: null, allowedLinks: [], disclaimerWording: null, checks: [], limits: null });
+    expect(sectionCleared({ ...NO_RULES.all, ...found }, "allowedLinks")).toBe(true);
+    expect(sectionCleared({ ...NO_RULES.all, ...found }, "warningPhrases")).toBe(false);
+  });
+
+  it("does not read a table whose every entry is refused as clearing it: the page has something to fix", () => {
+    const { found, problems } = readCheckTables(table(["Allowed links"], ["http://nordvpn.com"]));
+    expect(found.allowedLinks).toBeNull();
+    expect(problems).toHaveLength(1);
+    const refused = readCheckTables(table(CHECK_HEAD, ["", "Must rhyme", "Subject", "", "x", "a", "b", ""]));
+    expect(refused.found.checks).toBeNull();
+    expect(refused.problems).toHaveLength(1);
   });
 
   it("reads nothing from a page without such tables", () => {
@@ -273,6 +290,23 @@ describe("lists, checks and limits kept with the team rules", () => {
     ]);
     expect(rulesFor(rules, "pass")).toMatchObject({ bannedPhrases: ["guaranteed"], limits: { subjectMax: 60, bodyWordsMax: 80 } });
   });
+
+  it("keep a lower limit from one page from landing above an upper one from another, and say so at save", () => {
+    // The General page aims subjects at 70 characters; the NordVPN page caps them at 40.
+    const rules = parseTeamRules({ all: { limits: { subjectTarget: 70 } }, products: { vpn: { limits: { subjectMax: 40 } } }, sources: [] }, products)!;
+    expect(rulesFor(rules, "vpn").limits).toEqual({ subjectTarget: 40, subjectMax: 40 });
+    expect(rulesFor(rules, "pass").limits).toEqual({ subjectTarget: 70 });
+    expect(limitConflicts(rules, DEFAULT_LIMITS, products)).toEqual([
+      'NordVPN campaigns would get "Subject, target characters" 70, above "Subject, maximum characters" 40, from the General page, their product\'s page and Settings together. Change one so the first is not above the second.',
+    ]);
+    expect(limitConflicts(rules, DEFAULT_LIMITS, products, "all")).toHaveLength(1);
+    // A page's maximum below the target in Settings is as far out of order.
+    const low = teamRules.parse({ all: { limits: { subjectMax: 40 } } });
+    expect(limitConflicts(low, DEFAULT_LIMITS, products)).toEqual([
+      'Campaigns would get "Subject, target characters" 50, above "Subject, maximum characters" 40, from the General page and Settings together. Change one so the first is not above the second.',
+    ]);
+    expect(limitConflicts(NO_RULES, { ...DEFAULT_LIMITS, subjectTarget: 90 }, products), "Settings on its own is not a page's to answer for").toEqual([]);
+  });
 });
 
 describe("the guardrails with the team's lists and limits", () => {
@@ -319,6 +353,16 @@ describe("the guardrails with the team's lists and limits", () => {
       runGuardrails(closing, heypoloFacts, {}, guardrailsFor({ ...settings, teamRules: rules }, product)).filter((x) => x.rule === "disclaimer_in_body").map((x) => x.span);
     expect(legal("vpn")).toEqual(["Prices may appear in a different currency"]);
     expect(legal("pass")).toEqual(["terms and conditions"]);
+  });
+
+  it("bring a page's lower limit down to an upper one from another page or Settings, and leave Settings on its own as it is", () => {
+    const rules = teamRules.parse({ all: { limits: { subjectTarget: 70 } }, products: { vpn: { limits: { subjectMax: 40 } } } });
+    expect(guardrailsFor({ ...settings, teamRules: rules }, "vpn").limits).toEqual({ ...DEFAULT_LIMITS, subjectTarget: 40, subjectMax: 40 });
+    expect(guardrailsFor({ ...settings, teamRules: rules }, "pass").limits).toEqual({ ...DEFAULT_LIMITS, subjectTarget: 70 });
+    const below = teamRules.parse({ products: { vpn: { limits: { subjectMax: 40 } } } });
+    expect(guardrailsFor({ ...settings, teamRules: below }, "vpn").limits).toMatchObject({ subjectTarget: 40, subjectMax: 40 });
+    const own = { ...DEFAULT_LIMITS, subjectTarget: 90 };
+    expect(guardrailsFor({ ...settings, limits: own, teamRules: NO_RULES }, "vpn").limits).toEqual(own);
   });
 
   it("use a product's limits in place of the ones in Settings", () => {
@@ -377,6 +421,22 @@ describe("the runner with the team's checks", () => {
       ["team:no-creepy", "body"],
       ["team:short-title", "title"],
     ]);
+  });
+
+  it("read any text as the lines that are sent and can be changed: the chosen subject only, and no library line", () => {
+    const team = check({ name: "No team", field: "any", values: ["team"], good: "Stay safe!", notThis: "The team" });
+    const lib = { ...f("Stay safe!\nThe NordVPN team"), source: "library" as const, locked: true };
+    const signed = heypoloEmail({ body: { ...emailBody(), signature: lib } });
+    expect(run(signed, [team])).toEqual([]);
+    const bySomeone = heypoloEmail({ body: { ...emailBody(), signature: f("Stay safe!\nThe NordVPN team") } });
+    expect(run(bySomeone, [team]).map((x) => x.fieldPath)).toEqual(["body.signature"]);
+
+    const plan = check({ name: "Plan named", kind: "mustContain", field: "any", values: ["2-year plan"], good: "The 2-year plan", notThis: "The plan" });
+    const options = heypoloEmail({ subjectOptions: [f("Family safety today"), f("Your 2-year plan")], subjectChosen: 0 });
+    expect(run(options, [plan]).map((x) => x.rule), "an option left aside is not sent").toEqual(["team:plan-named"]);
+    expect(run({ ...options, subjectChosen: 1 } as CopyPayload, [plan])).toEqual([]);
+    const lifetimeAside = heypoloEmail({ subjectOptions: [f("Family safety today"), f("Lifetime family safety")], subjectChosen: 0 });
+    expect(run(lifetimeAside, [check({ field: "any", values: ["lifetime"] })])).toEqual([]);
   });
 
   it("ask for words that must be somewhere in all the copy once, not in every line", () => {

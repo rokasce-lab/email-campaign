@@ -62,6 +62,18 @@ function allowedBy(url: string, allowed: string[]): boolean {
   });
 }
 
+/**
+ * A page's whole site ("nordvpn.com", kept as https://nordvpn.com) allows its
+ * www. form too, as the bare-domain check above does; an address with a path
+ * keeps to its own host. Fact-sheet links keep to theirs as well.
+ */
+function wholeSiteAllows(site: string, url: string): boolean {
+  const ok = parse(site);
+  const u = parse(url);
+  if (!ok || !u || u.username || u.password) return false;
+  return trimPath(ok.pathname) === "" && ok.protocol === u.protocol && ok.port === u.port && siteOf(site) === siteOf(url);
+}
+
 function host(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();
@@ -113,7 +125,7 @@ export function checkUrls(
       continue;
     }
 
-    if (!allowedBy(url, allowed))
+    if (!allowedBy(url, allowed) && !alsoAllowed.some((site) => wholeSiteAllows(site, url)))
       findings.push({
         rule: "url_allowlist",
         level: "fail",

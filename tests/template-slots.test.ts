@@ -11,6 +11,7 @@ import { KITS } from "@/server/templates/kits";
 import { applyTemplateSlots, honouredSlots, type SlotInputs } from "@/server/templates/slots";
 import { validateRender } from "@/server/templates/validate";
 import type { EmailCopy } from "@/lib/schemas/copy";
+import { NO_BADGE } from "@/lib/spec/schema";
 import { HEYPOLO_DISCLAIMER, heypoloEmail, heypoloFacts } from "./fixtures";
 import { NORDPASS_EXAMPLES } from "./nordpass-examples";
 
@@ -267,6 +268,18 @@ describe("assembly with template slots", () => {
     const described = built("nordvpn", { badge: "personal_offer" }, { badge: { kind: "described", text: "A purple strip" } });
     expect(strips(described.result.html)).toBe(0);
     expect(described.report.errors).toEqual([]);
+  });
+
+  it("leaves the default badge out of a campaign that picks No badge, and puts it in one that picks nothing", () => {
+    const strips = (html: string) => html.split(BADGE_STRIP_MARK).length - 1;
+    expect(applyTemplateSlots("nordvpn", { badge: "black_friday" }, { ...OPEN, badge: NO_BADGE }).badge).toBeNull();
+    const none = built("nordvpn", { badge: "black_friday" }, { badge: NO_BADGE });
+    expect(strips(none.result.html)).toBe(0);
+    expect(none.report.errors).toEqual([]);
+    expect(none.result.html).toBe(assemble(BASE.nordvpn).html);
+    expect(applyTemplateSlots("nordvpn", { badge: "black_friday" }, OPEN).badge).toEqual({ kind: "built", badge: "black_friday" });
+    // With no page default, No badge is what no pick always was.
+    expect(applyTemplateSlots("nordvpn", {}, { ...OPEN, badge: NO_BADGE })).toEqual(applyTemplateSlots("nordvpn", {}, OPEN));
   });
 
   it("uses the default footer only where the campaign names none, before the one in Settings", () => {

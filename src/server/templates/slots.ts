@@ -1,5 +1,6 @@
 import type { TemplateSlotValues } from "@/lib/rules/team-rules";
 import type { Badge, EmailBadge } from "@/lib/spec/badge";
+import { NO_BADGE } from "@/lib/spec/schema";
 import { slotTakes, type TemplateKitId } from "@/lib/template-kits";
 import { kitFor } from "./kits";
 import { contentBlock } from "./liquid";
@@ -23,8 +24,8 @@ export function honouredSlots(kit: TemplateKitId, set: TemplateSlotValues): Temp
 }
 
 export type SlotInputs = {
-  /** The campaign's badge pick; null for none. */
-  badge: EmailBadge | null;
+  /** The campaign's badge pick: `NO_BADGE` when it chose to go without one, null when it picked none. */
+  badge: EmailBadge | typeof NO_BADGE | null;
   /** Step 1's footer content block; null for a campaign made before Step 1 had one. */
   footer: string | null;
   /** The footer in Settings, for a campaign that names none. */
@@ -50,5 +51,5 @@ export function applyTemplateSlots(kit: TemplateKitId, set: TemplateSlotValues, 
     ...own.shellBlocksOff.filter((name) => !shown.has(name)),
     ...blocks.filter((b) => b.value === "left_out" && !own.shellBlocksOff.includes(b.name)).map((b) => b.name),
   ];
-  return { slots, badge: own.badge ?? badge, footer, shellBlocksOff };
+  return { slots, badge: own.badge === NO_BADGE ? null : (own.badge ?? badge), footer, shellBlocksOff };
 }

@@ -15,6 +15,7 @@ import {
   namingProblems,
   RULE_SECTIONS,
   scopeFromTitle,
+  sectionCleared,
   sectionHeld,
   scopeLabel,
   slotKitsFor,
@@ -117,6 +118,9 @@ const sourceLine = (s: RuleSource) =>
 
 const covers = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s));
 
+/** What a reading would change: the sections it gives, and the ones it clears with a table left with only its first row. */
+const changes = (p: RulesProposal): RuleSection[] => RULE_SECTIONS.filter((s) => sectionHeld(p, s) || sectionCleared(p, s));
+
 const EMPTY: RulesProposal = {
   naming: null,
   footerBlocks: null,
@@ -192,7 +196,7 @@ function ProposalReview({
           The title names a product that isn&apos;t in the product list. Choose who these rules are for, or add the product under Products first.
         </p>
       )}
-      {covers(proposal.proposal).map((s) => (
+      {changes(proposal.proposal).map((s) => (
         <div key={s} className="grid gap-3 md:grid-cols-2">
           <div>
             <p className="bodyXsMedium">
@@ -202,7 +206,11 @@ function ProposalReview({
           </div>
           <div>
             <p className="bodyXsMedium">{SECTION_LABELS[s]}: from this page</p>
-            <SectionBody section={s} value={proposal.proposal[s]} />
+            {sectionCleared(proposal.proposal, s) ? (
+              <p className="bodyXs text-tertiary">None: the table is there with only its first row, so saving removes these.</p>
+            ) : (
+              <SectionBody section={s} value={proposal.proposal[s]} />
+            )}
           </div>
         </div>
       ))}
@@ -367,7 +375,7 @@ function RemoveAllRules() {
         onClick={async () => {
           const sure = await confirm({
             title: "Remove all team rules?",
-            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. You can bring these rules back from the history with Restore.",
+            body: "Every product's naming rules, footer blocks, colours, voice, visual guidance, examples, template slots, lists, checks and limits are removed. Until you import the pages again, campaigns are not checked against them and the AI and the guardrails go back to what Settings has. The next check reads every knowledge-base page again. The rule states set under Rule states are kept. You can bring these rules back from the history with Restore.",
             confirmLabel: "Remove all rules",
             tone: "danger",
           });

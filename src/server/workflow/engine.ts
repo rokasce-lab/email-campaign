@@ -11,6 +11,7 @@ import {
   contentItems,
   contentVersions,
   events,
+  ruleExceptions,
   settings,
   workstreams,
 } from "@/server/db/schema";
@@ -21,7 +22,7 @@ import type { SessionUser } from "@/server/auth";
 import { syncContentItems } from "@/server/copy/sync-items";
 import { insertEvent } from "./event-row";
 import { planMove, TransitionError, type MovePlan } from "./moves";
-import { positionOf } from "./states";
+import { positionOf, stepIndex, type CampaignState } from "./states";
 import { templateKitOf, type TemplateKitId } from "@/lib/template-kits";
 import type { Move, WorkflowSnapshot } from "./transitions";
 
@@ -150,15 +151,49 @@ function approveOpenItems(tx: Tx, args: { campaignId: string; actorId: string })
 }
 
 /**
+ * Overrides, dismissals and skips given at Copywriter review or after are
+ * withdrawn when the campaign goes back before that step: they were given by
+ * whoever could move it on there, the copywriter among them, and at Preview
+ * the requester answers for the copy again. The copywriter sees the findings
+ * again at their review. Ones from before the step was kept stay. Returns how
+ * many lapsed.
+ */
+function lapseReviewExceptions(tx: Tx, args: { campaignId: string; actorId: string; from: CampaignState; to: CampaignState }): number {
+  if (args.to === args.from || stepIndex(args.to) < 0 || stepIndex(args.to) >= stepIndex("COPY_REVIEW")) return 0;
+  const lapsed = tx
+    .update(ruleExceptions)
+    .set({ withdrawnAt: new Date(), withdrawnBy: args.actorId })
+    .where(
+      and(
+        eq(ruleExceptions.campaignId, args.campaignId),
+        isNull(ruleExceptions.withdrawnAt),
+        inArray(ruleExceptions.step, ["COPY_REVIEW", "OUTPUT"]),
+      ),
+    )
+    .returning({ id: ruleExceptions.id })
+    .all();
+  if (lapsed.length > 0)
+    insertEvent(tx, {
+      campaignId: args.campaignId,
+      actorId: args.actorId,
+      type: "rule.exceptions_lapsed",
+      payload: { exceptionIds: lapsed.map((r) => r.id), count: lapsed.length, to: args.to },
+    });
+  return lapsed.length;
+}
+
+/**
  * The only writer of a campaign's step and hold. Runs inside the caller's
  * transaction, so the move, its approval rows and its events land together or
  * not at all. The update only matches while the campaign still stands where
- * the plan was made; a move that lost a race writes nothing.
+ * the plan was made; a move that lost a race writes nothing. Returns how many
+ * overrides, dismissals and skips lapsed with it, whose copy the caller
+ * re-checks once the transaction is written.
  */
 export function applyMove(
   tx: Tx,
   args: { campaignId: string; actorId: string; plan: MovePlan },
-): void {
+): number {
   const { campaignId, actorId, plan } = args;
   const hold =
     plan.to.paused === plan.from.paused
@@ -217,6 +252,8 @@ export function applyMove(
 
   // Preview opens on the copy grid the signed-off details ask for.
   if (plan.syncItems) syncContentItems(tx, campaignId, actorId);
+
+  return lapseReviewExceptions(tx, { campaignId, actorId, from: plan.from.status, to: plan.to.status });
 }
 
 /** The product's email template, read inside the move's transaction. */
@@ -235,14 +272,15 @@ function namingIn(tx: Tx, productId: string): NamingRules | null {
 /**
  * A person's move: the campaign is read, the guards run and the move is
  * written in one synchronous transaction, so the role, the guard and the
- * sign-off are checked against the rows the move is written over.
+ * sign-off are checked against the rows the move is written over. Returns the
+ * gate it signed, if any, and how many exceptions lapsed with it.
  */
 export function transition(args: {
   campaignId: string;
   move: Move;
   user: SessionUser;
   note?: string;
-}): ApprovalGate | null {
+}): { signed: ApprovalGate | null; lapsed: number } {
   return db.transaction((tx) => {
     const campaign = tx.select().from(campaigns).where(eq(campaigns.id, args.campaignId)).get();
     if (!campaign) throw new TransitionError("Campaign not found");
@@ -253,7 +291,7 @@ export function transition(args: {
       snap: buildSnapshot(tx, args.campaignId),
       note: args.note,
     });
-    if (plan) applyMove(tx, { campaignId: args.campaignId, actorId: args.user.id, plan });
-    return plan?.sign?.gate ?? null;
+    const lapsed = plan ? applyMove(tx, { campaignId: args.campaignId, actorId: args.user.id, plan }) : 0;
+    return { signed: plan?.sign?.gate ?? null, lapsed };
   });
 }
