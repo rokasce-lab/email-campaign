@@ -14,7 +14,9 @@ import { Products } from "@/components/admin-products";
 import { ShellBlocksSetting } from "@/components/admin-shell-blocks";
 import { TeamRulesSetting } from "@/components/admin-team-rules";
 import { RuleStatesSetting } from "@/components/admin-rule-states";
+import { ReviewReasonSummary, RuleNoiseReport } from "@/components/admin-rule-reports";
 import type { RulesVersion } from "@/server/actions/rules";
+import type { ReasonRow, RuleNoiseRow } from "@/server/rules/reports";
 import { TeamIconUrlsSetting } from "@/components/admin-team-icon-urls";
 import type { TeamRules } from "@/lib/rules/team-rules";
 import type { BrazeTestUser } from "@/lib/braze-test-users";
@@ -30,6 +32,7 @@ export function AdminPanels({
   products,
   roles,
   currentUserId,
+  reports,
 }: {
   isAdmin: boolean;
   config: {
@@ -62,6 +65,8 @@ export function AdminPanels({
   products: Array<{ id: string; name: string; slug: string; templateKit: string; dpAttribute: string }>;
   roles: Array<{ value: string; label: string }>;
   currentUserId: string;
+  /** Admins only: read-only counts of how the rules and the reviews are going. */
+  reports: { noise: RuleNoiseRow[]; noiseDays: number; reasons: ReasonRow[] };
 }) {
   const writing = (
     <>
@@ -126,6 +131,16 @@ export function AdminPanels({
                 <LimitsForm initial={config.limits} />
                 <LexiconsForm initial={config.lexicons} />
                 <AllowlistForm initial={config.tokenAllowlist} />
+              </>
+            ),
+          },
+          {
+            id: "reports",
+            label: "Reports",
+            content: (
+              <>
+                <RuleNoiseReport initial={reports.noise} initialDays={reports.noiseDays} />
+                <ReviewReasonSummary rows={reports.reasons} />
               </>
             ),
           },

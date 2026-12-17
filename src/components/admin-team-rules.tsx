@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { errorMessage } from "@/lib/error-message";
 import { useConfirm } from "@/components/dialog";
 import { SectionBody } from "@/components/rule-section";
+import { RulesImpactPreview } from "@/components/rules-impact";
 import type { RuleImport } from "@/server/rules/reading";
 import {
   namingProblems,
@@ -187,6 +188,9 @@ function ProposalReview({
           {p}
         </p>
       ))}
+      <RulesImpactPreview
+        change={scope ? { kind: "import", title: proposal.title, origin: proposal.origin, proposal: proposal.proposal, scope } : null}
+      />
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -370,6 +374,7 @@ function RulesHistory({ versions }: { versions: RulesVersion[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<number | null>(null);
   if (versions.length === 0)
     return <p className="bodyXs text-tertiary">No changes recorded yet. Each change to the rules from now on is kept here.</p>;
   const current = versions[0].versionNo;
@@ -396,6 +401,7 @@ function RulesHistory({ versions }: { versions: RulesVersion[] }) {
                     setError(null);
                     const out = await restoreTeamRules(v.versionNo);
                     if (!out.ok) return setError(out.error);
+                    setPreviewing(null);
                     router.refresh();
                   })
                 }
@@ -403,9 +409,25 @@ function RulesHistory({ versions }: { versions: RulesVersion[] }) {
                 Restore
               </Button>
             )}
+            {v.versionNo !== current && (
+              <Button
+                type="button"
+                variant="neutral" appearance="outline" size="sm"
+                disabled={pending}
+                onClick={() => setPreviewing(previewing === v.versionNo ? null : v.versionNo)}
+              >
+                {previewing === v.versionNo ? "Hide preview" : "Preview"}
+              </Button>
+            )}
           </li>
         ))}
       </ol>
+      {previewing !== null && (
+        <div className="space-y-1">
+          <p className="bodyXsMedium">Restoring version {previewing}:</p>
+          <RulesImpactPreview key={previewing} change={{ kind: "restore", versionNo: previewing }} auto />
+        </div>
+      )}
       {error && (
         <p role="alert" className="bodyXs text-critical">
           {error}

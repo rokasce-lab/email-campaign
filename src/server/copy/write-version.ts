@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { briefs, briefVersions, campaigns, contentItems, contentVersions, disclaimers } from "@/server/db/schema";
 import { userError } from "@/server/user-error";
-import { getConfig } from "@/server/config";
+import { getConfig, type AppConfig } from "@/server/config";
 import { runGuardrails } from "@/server/guardrails";
 import { activeExceptions, applyExceptions } from "@/server/guardrails/exceptions";
 import { ruleStatesFor } from "@/lib/rules/team-rules";
@@ -185,13 +185,41 @@ export async function lintFor(args: {
   payload: CopyPayload;
   brief: BriefPayload;
 }): Promise<LintFinding[]> {
-  const cell = cellRefFor(args.item);
-  const tp = touchpointsFor(args.brief).find((t) => t.key === cell.touchpointKey);
+  const campaign = await db.query.campaigns.findFirst({ where: eq(campaigns.id, args.item.campaignId) });
+  const findings = cellFindings({ ...args, productId: campaign?.workstreamId }, await lintSettings());
+  return applyExceptions(findings, await activeExceptions(args.item.campaignId), {
+    contentItemId: args.item.id,
+    payload: args.payload,
+  });
+}
+
+/** What checking a cell reads besides the cell: the settings, the team rules among them, and the disclaimers in use. */
+export type LintSettings = { config: AppConfig; knownDisclaimerIds: string[] };
+
+export async function lintSettings(): Promise<LintSettings> {
   const config = await getConfig();
   const activeDisclaimers = await db.query.disclaimers.findMany({
     where: eq(disclaimers.active, true),
   });
-  const campaign = await db.query.campaigns.findFirst({ where: eq(campaigns.id, args.item.campaignId) });
+  return { config, knownDisclaimerIds: activeDisclaimers.map((d) => d.id) };
+}
+
+/**
+ * The guardrail findings for one cell of a product's campaign, before its
+ * overrides and skips. Reads nothing, so the rules preview can check the same
+ * copy against the rules in use and against a proposed change.
+ */
+export function cellFindings(
+  args: {
+    item: { touchpointKey: string | null; variantKey: string | null };
+    payload: CopyPayload;
+    brief: BriefPayload;
+    productId: string | null | undefined;
+  },
+  { config, knownDisclaimerIds }: LintSettings,
+): LintFinding[] {
+  const cell = cellRefFor(args.item);
+  const tp = touchpointsFor(args.brief).find((t) => t.key === cell.touchpointKey);
 
   // Guardrails run against the fact sheet for THIS cell, not the campaign's.
   // Early Renewal's verticals quote different prices, so a flat sheet would let
@@ -200,7 +228,7 @@ export async function lintFor(args: {
   const block = tp?.blocks.find((b) => b.kind === args.payload.channel);
   const templateKey = tp?.templateKey || args.brief.templateKey;
 
-  const findings = runGuardrails(
+  return runGuardrails(
     args.payload,
     cellFacts,
     {
@@ -216,14 +244,10 @@ export async function lintFor(args: {
       limits: config.limits,
       lexicons: config.lexicons,
       tokenAllowlist: config.tokenAllowlist,
-      knownDisclaimerIds: activeDisclaimers.map((d) => d.id),
-      ruleStates: ruleStatesFor(config.teamRules, campaign?.workstreamId),
+      knownDisclaimerIds,
+      ruleStates: ruleStatesFor(config.teamRules, args.productId),
     },
   );
-  return applyExceptions(findings, await activeExceptions(args.item.campaignId), {
-    contentItemId: args.item.id,
-    payload: args.payload,
-  });
 }
 
 /**

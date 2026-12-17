@@ -104,7 +104,10 @@ someone who can move the campaign on overrides the finding with a one-line
 reason; editing that field brings the finding back. Warnings need a human
 decision. The levels above are the defaults: an admin can set any rule to
 block, advise or off per product (Admin → Guardrails → Rule states), and a
-rule can be marked as not applying to one campaign, with a reason.
+rule can be marked as not applying to one campaign, with a reason. Before a
+rules change is saved, its effect on the open campaigns and the gold examples
+can be previewed; Admin → Reports counts how often each rule fires and is set
+aside, and what reviewers comment on.
 
 **Review.** Field-anchored comments with one-click reason codes
 (`tone | too-salesy | length | factual | structure | angle | legal | other`). A
