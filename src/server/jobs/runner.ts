@@ -13,12 +13,15 @@
  * On start, any row still `running` is a job the previous process died
  * holding. It is marked failed rather than resumed: copy generation writes
  * nothing until every chunk has succeeded, so an interrupted run left no
- * partial state to recover.
+ * partial state to recover. A Canvas build is the exception: Braze's
+ * assistant goes on working without the app, so the build is queued again
+ * and picks up the wait from the job id kept on its row.
  */
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { envFlag } from "@/server/env";
 import { db } from "@/server/db";
 import { jobs } from "@/server/db/schema";
+import { runCanvasBuild } from "./canvas-build";
 import { runCopyGeneration } from "./copy-generation";
 import { runVisualGeneration } from "./visual-generation";
 import { runBrazeResults } from "./braze-results";
@@ -30,6 +33,7 @@ const LANES = {
   copy: ["copy_generation"],
   images: ["visual_generation"],
   braze: ["braze_results"],
+  canvas: ["canvas_build"],
 } as const satisfies Record<string, readonly JobType[]>;
 type Lane = keyof typeof LANES;
 
@@ -55,7 +59,7 @@ export function jobRunnerEnabled(): boolean {
 export function startJobRunner(): void {
   if (!jobRunnerEnabled()) return;
   if (g.__cfJobRunner) return;
-  const runner: Runner = { timer: null, busy: { copy: false, images: false, braze: false }, stopped: false };
+  const runner: Runner = { timer: null, busy: { copy: false, images: false, braze: false, canvas: false }, stopped: false };
   g.__cfJobRunner = runner;
 
   void (async () => {
@@ -114,6 +118,10 @@ async function drain(runner: Runner, lane: Lane): Promise<void> {
 export async function reapInterrupted(): Promise<void> {
   const stuck = await db.query.jobs.findMany({ where: eq(jobs.status, "running") });
   for (const job of stuck) {
+    if (job.type === "canvas_build") {
+      await db.update(jobs).set({ status: "queued", runAt: new Date(), updatedAt: new Date() }).where(eq(jobs.id, job.id));
+      continue;
+    }
     await db
       .update(jobs)
       .set({
@@ -124,7 +132,9 @@ export async function reapInterrupted(): Promise<void> {
       .where(eq(jobs.id, job.id));
     await releaseKey(job);
   }
-  if (stuck.length) console.warn(`[jobs] marked ${stuck.length} interrupted job(s) failed`);
+  const failed = stuck.filter((job) => job.type !== "canvas_build").length;
+  if (failed) console.warn(`[jobs] marked ${failed} interrupted job(s) failed`);
+  if (failed < stuck.length) console.warn(`[jobs] queued ${stuck.length - failed} interrupted Canvas build(s) to pick up again`);
 }
 
 /** A lane's oldest due queued job, moved to running — atomic enough for one process. */
@@ -167,7 +177,9 @@ export async function runJob(jobId: string): Promise<void> {
           ? await runVisualGeneration(job.payload)
           : job.type === "braze_results"
             ? await runBrazeResults(job.payload)
-            : null;
+            : job.type === "canvas_build"
+              ? await runCanvasBuild(job.payload, progress, job.progress)
+              : null;
     if (!outcome) throw new Error(`Unknown job type "${job.type}"`);
     await db
       .update(jobs)

@@ -1,0 +1,206 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the instruction for each demo campaign > Renewal_EarlyRenewal-26Q4_LT 1`] = `
+"Build a new Canvas in the Braze workspace "Braze UAT", as described below, and save it as a draft.
+
+Rules for everything below:
+- Do not write, rewrite, translate, shorten or fill in any message content. Every message comes from an email template or a content block that already exists in this workspace: use it exactly as it is, by the exact name given.
+- Do not create, edit, rename or delete any email template, content block, segment, campaign or other Canvas.
+- Do not launch the Canvas, schedule it or send anything. Save it as a draft only.
+- If any part cannot be done exactly as written, leave that part undone and say so in your reply. Do not substitute anything for it.
+
+Canvas:
+- Name: Renewal_EarlyRenewal-26Q4_LT
+- Tags: NordVPN, 26Q4
+- Description: Built by Content Factory for Renewal_EarlyRenewal-26Q4_LT.
+- Entry audience: do not add any segment or filter, and do not create one. A person sets the audience. For reference, the campaign targets: "Users in retention flow: long-term WEB users without auto-payments enabled".
+- Entry schedule: leave it as Braze sets it for a new Canvas. A person sets it.
+- The offer runs for 5 days.
+
+Variants: one variant, named "Variant 1", receiving 100% of entrants.
+
+Steps of variant "Variant 1", in this order, each leading to the next:
+1. Message step named "Main":
+   - Email: use the email template named exactly Renewal_EarlyRenewal-26Q4_LT-Main, with its subject, preheader and body unchanged.
+2. Delay step named "Delay before Reminder 1": the details give no timing; leave Braze's default delay for a person to set.
+3. Message step named "Reminder 1":
+   - Email: use the email template named exactly Renewal_EarlyRenewal-26Q4_LT-Reminder-1, with its subject, preheader and body unchanged.
+4. Delay step named "Delay before Reminder 2": the details give no timing; leave Braze's default delay for a person to set.
+5. Message step named "Reminder 2":
+   - Email: use the email template named exactly Renewal_EarlyRenewal-26Q4_LT-Reminder-2, with its subject, preheader and body unchanged.
+
+When done:
+- Save the Canvas as a draft. Do not launch it, and do not change any message content.
+- Reply with the Canvas's exact name and its Canvas id, and list anything you could not do."
+`;
+
+exports[`the instruction for each demo campaign > Renewal_Upgrade-Complete_LT 1`] = `
+"Build a new Canvas in the Braze workspace "Braze UAT", as described below, and save it as a draft.
+
+Rules for everything below:
+- Do not write, rewrite, translate, shorten or fill in any message content. Every message comes from an email template or a content block that already exists in this workspace: use it exactly as it is, by the exact name given.
+- Do not create, edit, rename or delete any email template, content block, segment, campaign or other Canvas.
+- Do not launch the Canvas, schedule it or send anything. Save it as a draft only.
+- If any part cannot be done exactly as written, leave that part undone and say so in your reply. Do not substitute anything for it.
+
+Canvas:
+- Name: Renewal_Upgrade-Complete_LT
+- Tags: NordVPN, 26Q4
+- Description: Built by Content Factory for Renewal_Upgrade-Complete_LT.
+- Entry audience: do not add any segment or filter, and do not create one. A person sets the audience. For reference, the campaign targets: "Users in retention flow: long-term WEB users without auto-payments enabled, mostly on Basic, Standard or Plus".
+- Entry schedule: leave it as Braze sets it for a new Canvas. A person sets it.
+- The offer runs for 3 days.
+
+Variants: one variant, named "Variant 1", receiving 100% of entrants.
+
+Steps of variant "Variant 1", in this order, each leading to the next:
+1. Message step named "Main":
+   - Email: use the email template named exactly Renewal_Upgrade-Complete_LT-Main, with its subject, preheader and body unchanged.
+2. Delay step named "Delay before Reminder": the details give no timing; leave Braze's default delay for a person to set.
+3. Message step named "Reminder":
+   - Email: use the email template named exactly Renewal_Upgrade-Complete_LT-Reminder-1, with its subject, preheader and body unchanged.
+
+When done:
+- Save the Canvas as a draft. Do not launch it, and do not change any message content.
+- Reply with the Canvas's exact name and its Canvas id, and list anything you could not do."
+`;
+
+exports[`the instruction for each demo campaign > V-Cancellation-SaveDeal-December-2y114.96 1`] = `
+"Build a new Canvas in the Braze workspace "Braze UAT", as described below, and save it as a draft.
+
+Rules for everything below:
+- Do not write, rewrite, translate, shorten or fill in any message content. Every message comes from an email template or a content block that already exists in this workspace: use it exactly as it is, by the exact name given.
+- Do not create, edit, rename or delete any email template, content block, segment, campaign or other Canvas.
+- Do not launch the Canvas, schedule it or send anything. Save it as a draft only.
+- If any part cannot be done exactly as written, leave that part undone and say so in your reply. Do not substitute anything for it.
+
+Canvas:
+- Name: V-Cancellation-SaveDeal-December-2y114.96
+- Tags: NordVPN, 26Q4
+- Description: Built by Content Factory for V-Cancellation-SaveDeal-December-2y114.96.
+- Entry audience: do not add any segment or filter, and do not create one. A person sets the audience. For reference, the campaign targets: "Long-term users who turned off auto-renewal in the last 14 days".
+- Entry schedule: leave it as Braze sets it for a new Canvas. A person sets it.
+- The offer runs for 5 days.
+
+Variants: one variant, named "Variant 1", receiving 100% of entrants.
+
+Steps of variant "Variant 1", in this order, each leading to the next:
+1. Message step named "Main":
+   - Email: use the email template named exactly V-Cancellation-SaveDeal-December-2y114.96-Main, with its subject, preheader and body unchanged.
+2. Delay step named "Delay before Reminder 1": the details give no timing; leave Braze's default delay for a person to set.
+3. Message step named "Reminder 1":
+   - Email: use the email template named exactly V-Cancellation-SaveDeal-December-2y114.96-Reminder-1, with its subject, preheader and body unchanged.
+4. Delay step named "Delay before Reminder 2": the details give no timing; leave Braze's default delay for a person to set.
+5. Message step named "Reminder 2":
+   - Email: use the email template named exactly V-Cancellation-SaveDeal-December-2y114.96-Reminder-2, with its subject, preheader and body unchanged.
+
+When done:
+- Save the Canvas as a draft. Do not launch it, and do not change any message content.
+- Reply with the Canvas's exact name and its Canvas id, and list anything you could not do."
+`;
+
+exports[`the instruction for each demo campaign > V-Renewal-AllChannels-26Q4-December-2y81.36 1`] = `
+"Build a new Canvas in the Braze workspace "Braze UAT", as described below, and save it as a draft.
+
+Rules for everything below:
+- Do not write, rewrite, translate, shorten or fill in any message content. Every message comes from an email template or a content block that already exists in this workspace: use it exactly as it is, by the exact name given.
+- Do not create, edit, rename or delete any email template, content block, segment, campaign or other Canvas.
+- Do not launch the Canvas, schedule it or send anything. Save it as a draft only.
+- If any part cannot be done exactly as written, leave that part undone and say so in your reply. Do not substitute anything for it.
+
+Canvas:
+- Name: V-Renewal-AllChannels-26Q4-December-2y81.36
+- Tags: NordVPN, 26Q4
+- Description: Built by Content Factory for V-Renewal-AllChannels-26Q4-December-2y81.36.
+- Entry audience: do not add any segment or filter, and do not create one. A person sets the audience. For reference, the campaign targets: "Users in retention flow: long-term WEB users without auto-payments enabled".
+- Entry schedule: leave it as Braze sets it for a new Canvas. A person sets it.
+- The offer runs for 5 days.
+
+Variants: one variant, named "Variant 1", receiving 100% of entrants.
+
+Steps of variant "Variant 1", in this order, each leading to the next:
+1. Message step named "Main":
+   - Email: use the email template named exactly V-Renewal-AllChannels-26Q4-December-2y81.36-Main, with its subject, preheader and body unchanged.
+2. Delay step named "Delay before Reminder 1": the details give no timing; leave Braze's default delay for a person to set.
+3. Message step named "Reminder 1":
+   - Email: use the email template named exactly V-Renewal-AllChannels-26Q4-December-2y81.36-Reminder-1, with its subject, preheader and body unchanged.
+4. Delay step named "Delay before Reminder 2": the details give no timing; leave Braze's default delay for a person to set.
+5. Message step named "Reminder 2":
+   - Email: use the email template named exactly V-Renewal-AllChannels-26Q4-December-2y81.36-Reminder-2, with its subject, preheader and body unchanged.
+
+When done:
+- Save the Canvas as a draft. Do not launch it, and do not change any message content.
+- Reply with the Canvas's exact name and its Canvas id, and list anything you could not do."
+`;
+
+exports[`the instruction for each demo campaign > V-Upgrade-Complete-26Q4-December-2y98.16 1`] = `
+"Build a new Canvas in the Braze workspace "Braze UAT", as described below, and save it as a draft.
+
+Rules for everything below:
+- Do not write, rewrite, translate, shorten or fill in any message content. Every message comes from an email template or a content block that already exists in this workspace: use it exactly as it is, by the exact name given.
+- Do not create, edit, rename or delete any email template, content block, segment, campaign or other Canvas.
+- Do not launch the Canvas, schedule it or send anything. Save it as a draft only.
+- If any part cannot be done exactly as written, leave that part undone and say so in your reply. Do not substitute anything for it.
+
+Canvas:
+- Name: V-Upgrade-Complete-26Q4-December-2y98.16
+- Tags: NordVPN, 26Q4
+- Description: Built by Content Factory for V-Upgrade-Complete-26Q4-December-2y98.16.
+- Entry audience: do not add any segment or filter, and do not create one. A person sets the audience. For reference, the campaign targets: "Users in retention flow: long-term WEB users without auto-payments enabled, mostly on Basic, Standard or Plus".
+- Entry schedule: leave it as Braze sets it for a new Canvas. A person sets it.
+- The offer runs for 3 days.
+
+Variants: one variant, named "Variant 1", receiving 100% of entrants.
+
+Steps of variant "Variant 1", in this order, each leading to the next:
+1. Message step named "Main":
+   - Email: use the email template named exactly V-Upgrade-Complete-26Q4-December-2y98.16-Main, with its subject, preheader and body unchanged.
+2. Delay step named "Delay before Reminder": the details give no timing; leave Braze's default delay for a person to set.
+3. Message step named "Reminder":
+   - Email: use the email template named exactly V-Upgrade-Complete-26Q4-December-2y98.16-Reminder-1, with its subject, preheader and body unchanged.
+
+When done:
+- Save the Canvas as a draft. Do not launch it, and do not change any message content.
+- Reply with the Canvas's exact name and its Canvas id, and list anything you could not do."
+`;
+
+exports[`the plan > writes the instruction for variants and app copy 1`] = `
+"Build a new Canvas in the Braze workspace "Braze UAT", as described below, and save it as a draft.
+
+Rules for everything below:
+- Do not write, rewrite, translate, shorten or fill in any message content. Every message comes from an email template or a content block that already exists in this workspace: use it exactly as it is, by the exact name given.
+- Do not create, edit, rename or delete any email template, content block, segment, campaign or other Canvas.
+- Do not launch the Canvas, schedule it or send anything. Save it as a draft only.
+- If any part cannot be done exactly as written, leave that part undone and say so in your reply. Do not substitute anything for it.
+
+Canvas:
+- Name: V-Renewal-Verticals-26Q4
+- Tags: NordVPN, 26Q4
+- Description: Built by Content Factory for V-Renewal-Verticals-26Q4.
+- Entry audience: do not add any segment or filter, and do not create one. A person sets the audience. For reference, the campaign targets: "Long-term users with auto-renewal off".
+- Entry schedule: leave it as Braze sets it for a new Canvas. A person sets it.
+
+Variants: 2, each with its own steps: "A" receiving 50%, "B" receiving 50% of entrants.
+
+Steps of variant "A", in this order, each leading to the next:
+1. Delay step named "Delay before Main": the delay is "24 days before expiration".
+2. Message step named "Main":
+   - Email: use the email template named exactly V-Renewal-Verticals-26Q4-main-A, with its subject, preheader and body unchanged.
+   - PUSH: start every field with the content block {{content_blocks.\${V-Renewal-Verticals-26Q4_app_copy}}} and follow it with only that field's variable: Title {{cf_main_push_title_vertical_a}}, Body {{cf_main_push_body_vertical_a}}.
+3. Delay step named "Delay before Reminder 1": the details give no timing; leave Braze's default delay for a person to set.
+4. Message step named "Reminder 1":
+   - Email: use the email template named exactly V-Renewal-Verticals-26Q4-reminder_1-A, with its subject, preheader and body unchanged.
+
+Steps of variant "B", in this order, each leading to the next:
+1. Delay step named "Delay before Main": the delay is "43 days before expiration".
+2. Message step named "Main":
+   - Email: use the email template named exactly V-Renewal-Verticals-26Q4-main-B, with its subject, preheader and body unchanged.
+   - PUSH: start every field with the content block {{content_blocks.\${V-Renewal-Verticals-26Q4_app_copy}}} and follow it with only that field's variable: Title {{cf_main_push_title_vertical_b}}.
+3. Delay step named "Delay before Reminder 1": the delay is "43 days before expiration".
+4. Message step named "Reminder 1":
+   - Email: use the email template named exactly V-Renewal-Verticals-26Q4-reminder_1-B, with its subject, preheader and body unchanged.
+
+When done:
+- Save the Canvas as a draft. Do not launch it, and do not change any message content.
+- Reply with the Canvas's exact name and its Canvas id, and list anything you could not do."
+`;
