@@ -20,6 +20,16 @@ const state = (v: unknown) =>
   STATE_LABELS[str(v) as CampaignState] ?? (str(v) === "PAUSED" ? "Paused" : str(v));
 const gate = (v: unknown) => gateLabel(str(v)).replace(/ sign-off$/, "");
 
+const BUILD_ENDS: Record<string, string> = {
+  matches: "matches the campaign",
+  differences: "finished with differences",
+  not_draft: "came back NOT a draft",
+  limit: "stopped at Braze's daily limit",
+  timeout: "took too long and was cancelled",
+  signin: "could not sign in to Braze",
+  failed: "failed",
+};
+
 export function describeEvent(type: string, payload: unknown, actor: string | null): string {
   const p = (payload ?? {}) as P;
   const who = actor ?? "The system";
@@ -104,6 +114,18 @@ export function describeEvent(type: string, payload: unknown, actor: string | nu
       return `${who} linked the Canvas ${str(p.canvas)} in ${str(p.workspace) || "Braze"}`;
     case "braze.canvas_copied":
       return `${who} started the Canvas ${str(p.canvas)} in ${str(p.workspace) || "Braze"} as a copy`;
+    case "braze.canvas_build_started":
+      return `${who} asked Braze's assistant to ${p.mode === "fix" ? "fix the differences in" : "build"} the draft Canvas ${str(p.canvas)} in ${str(p.workspace) || "Braze"}`;
+    case "braze.canvas_build_sent":
+      return `Braze's assistant took the Canvas build as job ${str(p.operatorJobId)}`;
+    case "braze.canvas_build_finished":
+      if (p.manual)
+        return `${who} checked the Canvas ${str(p.canvas)} in ${str(p.workspace) || "Braze"}, built with the Operator by hand: it ${BUILD_ENDS[str(p.outcome)] ?? "was checked"}${
+          Array.isArray(p.differences) && p.differences.length ? `, ${n(p.differences.length, "difference")} to fix` : ""
+        }`;
+      return `The Canvas build in ${str(p.workspace) || "Braze"} ${BUILD_ENDS[str(p.outcome)] ?? "ended"}${
+        Array.isArray(p.differences) && p.differences.length ? `: ${n(p.differences.length, "difference")} to fix` : ""
+      }`;
     case "braze.test_send_started":
       return `${who} started an inbox test of ${str(p.email) || "an email"}: ${n(p.messages, "email")} from ${str(p.workspace) || "Braze"}`;
     case "braze.test_send_finished":

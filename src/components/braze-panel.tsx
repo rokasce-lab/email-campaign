@@ -9,10 +9,11 @@ import { Input } from "@aurora-reactkit/components/input";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Modal, useConfirm } from "@/components/dialog";
+import { CanvasBuildRow, OperatorByHandRow } from "@/components/canvas-build";
 import { checkCampaignName } from "@/lib/spec/rules";
 import type { NamingRules } from "@/lib/rules/team-rules";
 import { errorMessage } from "@/lib/error-message";
-import { canvasesInBraze, checkBrazeCanvas, linkBrazeCanvas, uploadAppCopyToBraze, uploadToBraze } from "@/server/actions/braze";
+import { canvasesInBraze, checkBrazeCanvas, checkCanvasByHand, linkBrazeCanvas, uploadAppCopyToBraze, uploadToBraze } from "@/server/actions/braze";
 import type { CanvasOutcome, CanvasSummary } from "@/server/braze/canvas";
 import type { BrazeStatus, WorkspaceStatus } from "@/server/braze/status";
 
@@ -69,6 +70,9 @@ export function BrazePanel({
               hasAppCopy={status.variables.length > 0}
               canCopyCanvas={status.canCopyCanvas}
               canUploadAppCopy={status.canUploadAppCopy}
+              canBuildCanvas={status.canBuildCanvas}
+              canCheckByHand={status.canCheckByHand}
+              operator={status.operator}
               naming={status.naming}
               emailsReady={emailsReady}
             />
@@ -133,6 +137,9 @@ function Workspace({
   hasAppCopy,
   canCopyCanvas,
   canUploadAppCopy,
+  canBuildCanvas,
+  canCheckByHand,
+  operator,
   naming,
   emailsReady,
 }: {
@@ -142,6 +149,9 @@ function Workspace({
   hasAppCopy: boolean;
   canCopyCanvas: boolean;
   canUploadAppCopy: boolean;
+  canBuildCanvas: boolean;
+  canCheckByHand: boolean;
+  operator: BrazeStatus["operator"];
   naming: NamingRules | null;
   emailsReady: boolean;
 }) {
@@ -150,7 +160,8 @@ function Workspace({
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<"emails" | "appCopy" | "canvas" | null>(null);
   const [notes, setNotes] = useState<Partial<Record<"emails" | "appCopy" | "canvas", Note>>>({});
-  const [picking, setPicking] = useState(false);
+  /** `check`: picking the Canvas the Operator built, to check it rather than only link it. */
+  const [picking, setPicking] = useState<false | "link" | "check">(false);
 
   const production = w.target === "production";
   const run = (row: "emails" | "appCopy" | "canvas", work: () => Promise<Note>) =>
@@ -319,23 +330,37 @@ function Workspace({
               {busy === "canvas" ? "Reading…" : "Check"}
             </Button>
           )}
-          <Button type="button" variant="accent" appearance="outline" size="sm" disabled={pending} onClick={() => setPicking(true)}>
+          <Button type="button" variant="accent" appearance="outline" size="sm" disabled={pending} onClick={() => setPicking("link")}>
             {w.canvas ? "Change" : "Link a Canvas"}
           </Button>
         </Row>
+
+        {canBuildCanvas && w.emails && (
+          <CanvasBuildRow campaignId={campaignId} workspace={w} operator={operator} onBuildByHand={() => setPicking("link")} />
+        )}
+        {canCheckByHand && w.emails && <OperatorByHandRow campaignId={campaignId} workspace={w} onCheck={() => setPicking("check")} />}
       </dl>
 
       <CanvasPicker
-        open={picking}
+        open={picking !== false}
         onClose={() => setPicking(false)}
         campaignId={campaignId}
         campaignName={campaignName}
-        workspace={w}
-        canCopy={canCopyCanvas}
+        workspace={picking === "check" ? { ...w, templates: [] } : w}
+        canCopy={canCopyCanvas && picking !== "check"}
         naming={naming}
         onPicked={(canvasId, copy, name) => {
+          const checking = picking === "check";
           setPicking(false);
-          run("canvas", async () => canvasNote(await linkBrazeCanvas(campaignId, w.target, canvasId, copy, name)));
+          if (checking)
+            run("canvas", async () => {
+              // The full result shows in the Operator row once the page reloads; here only a refusal.
+              const out = await checkCanvasByHand(campaignId, w.target, canvasId);
+              return out.ok || out.canvas || out.state === "not_draft"
+                ? { tone: out.ok && out.state === "matches" ? "ok" : out.ok ? "warn" : "fail", lines: [`Linked and checked: ${out.canvas?.name ?? canvasId}.`] }
+                : { tone: "fail", lines: [out.error] };
+            });
+          else run("canvas", async () => canvasNote(await linkBrazeCanvas(campaignId, w.target, canvasId, copy, name)));
         }}
       />
     </div>

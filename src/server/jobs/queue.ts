@@ -10,7 +10,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { jobs } from "@/server/db/schema";
 
-export type JobType = "copy_generation" | "visual_generation";
+export type JobType = "copy_generation" | "visual_generation" | "canvas_build";
 export type JobRow = typeof jobs.$inferSelect;
 
 export async function enqueue(args: {

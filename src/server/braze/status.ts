@@ -6,6 +6,10 @@ import { brazeBlocks, brazeCanvases, brazeTemplates, campaigns } from "@/server/
 import { currentSpec } from "@/server/actions/copy";
 import { appCopyUploadEnabled, appVariablesFor, type AppVariable } from "./app-block";
 import { canvasCopyEnabled } from "./canvas";
+import { latestBuild, type BuildView } from "./canvas-build";
+import { canvasByHandEnabled, latestCheckByHand, type ByHandCheck } from "./canvas-by-hand";
+import { canvasBuildEnabled, operatorSetupGap } from "./operator";
+import { signInStatus } from "./operator-signin";
 import { getConfig } from "@/server/config";
 import { brazeConfig, brazeWorkspaces, type BrazeTarget } from "./client";
 import { emailTemplatesUrlFor } from "./dashboard";
@@ -29,6 +33,12 @@ export type WorkspaceStatus = {
   canvas: { id: string; name: string; at: string } | null;
   /** The template types with a template Canvas in this workspace, for starting the campaign's Canvas. */
   templates: Array<{ name: string; canvasId: string }>;
+  /** The newest draft-Canvas build here; null when none, or when building is switched off. */
+  build: BuildView | null;
+  /** What this workspace needs before a build can start, when building is on. */
+  buildGap: string | null;
+  /** The newest check of a Canvas the Operator built by hand here; null when none, or when that route is off. */
+  byHand: ByHandCheck | null;
 };
 
 export type BrazeStatus = {
@@ -37,6 +47,12 @@ export type BrazeStatus = {
   variables: Array<Omit<AppVariable, "text">>;
   canCopyCanvas: boolean;
   canUploadAppCopy: boolean;
+  /** Whether "Build draft Canvas" is switched on (BRAZE_CANVAS_BUILD). */
+  canBuildCanvas: boolean;
+  /** Whether the route by hand is switched on (BRAZE_CANVAS_BY_HAND): the instruction to paste, and the check after. */
+  canCheckByHand: boolean;
+  /** The app's sign-in to Braze's assistant, when building is on. */
+  operator: { signedIn: boolean; problem: string | null } | null;
   /** The team's naming rules, for checking a Canvas copy's name before it is made. */
   naming: NamingRules | null;
   /** null when no dashboard is configured. */
@@ -46,7 +62,9 @@ export type BrazeStatus = {
 const latest = (dates: Date[]): string => new Date(Math.max(...dates.map((d) => d.getTime()))).toISOString();
 
 export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
-  const [campaign, spec, templates, blocks, canvases, variables, config] = await Promise.all([
+  const canBuildCanvas = canvasBuildEnabled();
+  const canCheckByHand = canvasByHandEnabled();
+  const [campaign, spec, templates, blocks, canvases, variables, config, operator, builds, checks] = await Promise.all([
     db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) }),
     currentSpec(campaignId),
     db.query.brazeTemplates.findMany({ where: eq(brazeTemplates.campaignId, campaignId) }),
@@ -54,12 +72,15 @@ export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
     db.query.brazeCanvases.findMany({ where: eq(brazeCanvases.campaignId, campaignId) }),
     appVariablesFor(campaignId),
     getConfig(),
+    canBuildCanvas ? signInStatus() : null,
+    canBuildCanvas ? Promise.all(brazeWorkspaces().map((w) => latestBuild(campaignId, w.target))) : [],
+    canCheckByHand ? Promise.all(brazeWorkspaces().map((w) => latestCheckByHand(campaignId, w.target))) : [],
   ]);
 
-  const workspaces = brazeWorkspaces().map((w): WorkspaceStatus => {
+  const workspaces = brazeWorkspaces().map((w, i): WorkspaceStatus => {
     const braze = brazeConfig(w.target);
     if ("error" in w || !braze || "error" in braze)
-      return { target: w.target, name: w.target === "uat" ? "Braze" : "Braze production", error: "error" in w ? w.error : "Not configured.", emails: null, appCopy: null, canvas: null, templates: [] };
+      return { target: w.target, name: w.target === "uat" ? "Braze" : "Braze production", error: "error" in w ? w.error : "Not configured.", emails: null, appCopy: null, canvas: null, templates: [], build: null, buildGap: null, byHand: null };
     const mine = templates.filter((t) => t.workspace === braze.workspaceId);
     const block = blocks.find((b) => b.workspace === braze.workspaceId);
     const canvas = canvases.find((c) => c.workspace === braze.workspaceId);
@@ -79,6 +100,9 @@ export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
       templates: config.canvasTemplates
         .map((t) => ({ name: t.name, canvasId: w.target === "uat" ? t.uat : t.production }))
         .filter((t) => t.canvasId !== ""),
+      build: builds[i] ?? null,
+      buildGap: canBuildCanvas ? operatorSetupGap(w.target) : null,
+      byHand: checks[i] ?? null,
     };
   });
 
@@ -89,6 +113,9 @@ export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
     variables: variables.map(({ text: _text, ...v }) => v),
     canCopyCanvas: canvasCopyEnabled(),
     canUploadAppCopy: appCopyUploadEnabled(),
+    canBuildCanvas,
+    canCheckByHand,
+    operator: operator && { signedIn: operator.signedIn, problem: operator.problem },
     naming: rulesFor(config.teamRules, campaign?.workstreamId).naming,
     reporting: reportingLink(process.env.REPORTING_DASHBOARD_URL, {
       canvas_id: canvas?.id,
