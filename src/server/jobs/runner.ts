@@ -21,6 +21,7 @@ import { db } from "@/server/db";
 import { jobs } from "@/server/db/schema";
 import { runCopyGeneration } from "./copy-generation";
 import { runVisualGeneration } from "./visual-generation";
+import { runBrazeResults } from "./braze-results";
 import { releaseKey, type JobRow, type JobType } from "./queue";
 
 const POLL_MS = 2_000;
@@ -28,6 +29,7 @@ const POLL_MS = 2_000;
 const LANES = {
   copy: ["copy_generation"],
   images: ["visual_generation"],
+  braze: ["braze_results"],
 } as const satisfies Record<string, readonly JobType[]>;
 type Lane = keyof typeof LANES;
 
@@ -53,7 +55,7 @@ export function jobRunnerEnabled(): boolean {
 export function startJobRunner(): void {
   if (!jobRunnerEnabled()) return;
   if (g.__cfJobRunner) return;
-  const runner: Runner = { timer: null, busy: { copy: false, images: false }, stopped: false };
+  const runner: Runner = { timer: null, busy: { copy: false, images: false, braze: false }, stopped: false };
   g.__cfJobRunner = runner;
 
   void (async () => {
@@ -163,7 +165,9 @@ export async function runJob(jobId: string): Promise<void> {
         ? await runCopyGeneration(job.payload, progress)
         : job.type === "visual_generation"
           ? await runVisualGeneration(job.payload)
-          : null;
+          : job.type === "braze_results"
+            ? await runBrazeResults(job.payload)
+            : null;
     if (!outcome) throw new Error(`Unknown job type "${job.type}"`);
     await db
       .update(jobs)
