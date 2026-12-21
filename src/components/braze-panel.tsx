@@ -16,6 +16,7 @@ import { errorMessage } from "@/lib/error-message";
 import { canvasesInBraze, checkBrazeCanvas, checkCanvasByHand, linkBrazeCanvas, uploadAppCopyToBraze, uploadToBraze } from "@/server/actions/braze";
 import type { CanvasOutcome, CanvasSummary } from "@/server/braze/canvas";
 import type { BrazeStatus, WorkspaceStatus } from "@/server/braze/status";
+import { BrazeResults } from "@/components/braze-results";
 
 /**
  * Step 5's hand-over to Braze and to reporting: per workspace, the emails as
@@ -126,6 +127,8 @@ export function BrazePanel({
           )}
         </div>
       )}
+
+      {status.results && <BrazeResults campaignId={campaignId} results={status.results} />}
     </section>
   );
 }

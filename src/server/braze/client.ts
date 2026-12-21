@@ -42,6 +42,7 @@ const ALLOWED = new Set([
   "POST /content_blocks/update",
   "GET /canvas/list",
   "GET /canvas/details",
+  "GET /canvas/data_summary",
   "POST /canvas/duplicate",
   "GET /templates/email/info",
   "POST /templates/email/create",

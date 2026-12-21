@@ -19,5 +19,8 @@ export async function register(): Promise<void> {
     // DEMO: off unless the knowledge hub demo is on and Confluence is connected.
     const { startKnowledgeSync } = await import("@/server/knowledge/sync");
     startKnowledgeSync();
+    // Off unless BRAZE_RESULTS is on: queues reads of launched Canvases' results for the job runner.
+    const { startResultsSchedule } = await import("@/server/braze/results");
+    startResultsSchedule();
   }
 }

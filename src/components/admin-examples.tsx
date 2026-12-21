@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { errorMessage } from "@/lib/error-message";
 import { promoteToExample, setExampleActive, setExampleQuality } from "@/server/actions/admin";
 import { decodeVariantKey } from "@/lib/schemas/variant-key";
+import { percent, RESULT_SORTS, sortByResults, type ResultSort, type RowResults } from "@/lib/braze-results";
 
 export type ExampleRow = {
   id: string;
@@ -18,7 +19,15 @@ export type ExampleRow = {
   touchpointKey: string | null;
   variantKey: string | null;
   block: string | null;
+  /** Its campaign's latest results from Braze; absent while reading them is off. */
+  results?: RowResults | null;
 };
+
+const RESULT_COLUMNS = [
+  { key: "conversionRate", label: "conv", title: "Conversions per entry into the Canvas" },
+  { key: "clickRate", label: "click", title: "Email clicks per delivered email" },
+  { key: "openRate", label: "open", title: "Email opens per delivered email" },
+] as const;
 
 /** "Early renewal #2 · EMAIL · vertical: a, pricing: main" for a library row. */
 function cellLabel(e: ExampleRow): string | null {
@@ -44,9 +53,12 @@ export function ExampleLibrary({
   const [msg, setMsg] = useState<string | null>(null);
   const [chosen, setChosen] = useState(campaigns[0]?.id ?? "");
   const [showAll, setShowAll] = useState(false);
+  const [sort, setSort] = useState<ResultSort>("newest");
 
   const gold = examples.filter((e) => e.quality === "gold" && e.active).length;
-  const shown = showAll ? examples : examples.slice(0, 12);
+  const withResults = examples.some((e) => e.results);
+  const sorted = sortByResults(examples, sort);
+  const shown = showAll ? sorted : sorted.slice(0, 12);
 
   return (
     <section className="card p-5">
@@ -104,6 +116,22 @@ export function ExampleLibrary({
         </p>
       ) : (
         <>
+          {withResults && (
+            <div className="mb-2 flex flex-wrap items-end gap-2">
+              <label className="space-y-1">
+                <span className="label">Sort by</span>
+                <SelectField
+                  value={sort}
+                  onChange={(value) => setSort(value as ResultSort)}
+                  options={Object.entries(RESULT_SORTS).map(([value, label]) => ({ value, label }))}
+                />
+              </label>
+              <span className="bodyXs text-tertiary">
+                How each campaign did in Braze, as last read: conversions per entry, and email clicks and opens per delivered
+                email. Rows from a campaign without results go last.
+              </span>
+            </div>
+          )}
           <ul className="space-y-1">
             {shown.map((e) => (
               <li
@@ -119,6 +147,17 @@ export function ExampleLibrary({
                     <span className="ml-2 body2xs text-tertiary">{cellLabel(e)}</span>
                   )}
                 </span>
+                {withResults &&
+                  RESULT_COLUMNS.map((c) => (
+                    <span
+                      key={c.key}
+                      className="w-16 shrink-0 text-right body2xs tabular-nums text-tertiary"
+                      title={e.results ? `${c.title}, read ${new Date(e.results.readAt).toLocaleDateString()}` : "No results from Braze for this campaign"}
+                      suppressHydrationWarning
+                    >
+                      {e.results ? `${percent(e.results[c.key])} ${c.label}` : "—"}
+                    </span>
+                  ))}
                 <span className="body2xs text-tertiary">
                   {e.workstreamName ?? "—"} · {e.source.replace(/_/g, " ")}
                 </span>

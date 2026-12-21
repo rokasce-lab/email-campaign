@@ -126,6 +126,8 @@ export function describeEvent(type: string, payload: unknown, actor: string | nu
       return `The Canvas build in ${str(p.workspace) || "Braze"} ${BUILD_ENDS[str(p.outcome)] ?? "ended"}${
         Array.isArray(p.differences) && p.differences.length ? `: ${n(p.differences.length, "difference")} to fix` : ""
       }`;
+    case "braze.results_read":
+      return `${who} read the Canvas's results from ${str(p.workspace) || "Braze"}: ${n(p.entries, "entry", "entries")}, ${n(p.conversions, "conversion")}`;
     case "braze.test_send_started":
       return `${who} started an inbox test of ${str(p.email) || "an email"}: ${n(p.messages, "email")} from ${str(p.workspace) || "Braze"}`;
     case "braze.test_send_finished":
