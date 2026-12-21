@@ -77,6 +77,47 @@ async function answer(url, init) {
     }
     case "POST /media_library/create":
       return json({ new_assets: [{ url: `https://braze-images.example/e2e-${Date.now()}.png` }] }, 201);
+    // Any id starting `e2e0ca5e-` is a Canvas, linked by pasting it in the picker
+    // (e2e0ca5e-0000-4000-8000-000000000001); one ending `d7af` is still a draft.
+    case "GET /canvas/details": {
+      const id = url.searchParams.get("canvas_id") ?? "";
+      if (!id.startsWith("e2e0ca5e-")) return json({ message: "Canvas not found" }, 404);
+      const draft = id.endsWith("d7af");
+      return json({
+        name: `E2E Canvas ${id}`,
+        draft,
+        archived: false,
+        first_entry: draft ? null : new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        last_entry: draft ? null : new Date(Date.now() - 3_600_000).toISOString(),
+        steps: [],
+        message: "success",
+      });
+    }
+    // Totals only, in the shape of Braze's Canvas summary: nothing about a person.
+    case "GET /canvas/data_summary": {
+      const id = url.searchParams.get("canvas_id") ?? "";
+      if (!id.startsWith("e2e0ca5e-")) return json({ message: "Canvas not found" }, 404);
+      return json({
+        data: {
+          name: `E2E Canvas ${id}`,
+          total_stats: { revenue: 0, conversions: 42, conversions_by_entry_time: 40, entries: 1200 },
+          variant_stats: {
+            "e2e-variant-a": { name: "Variant A", revenue: 0, conversions: 28, conversions_by_entry_time: 27, entries: 600 },
+            "e2e-variant-b": { name: "Variant B", revenue: 0, conversions: 14, conversions_by_entry_time: 13, entries: 600 },
+          },
+          step_stats: {
+            "e2e-step-1": {
+              name: "Main",
+              revenue: 0,
+              conversions: 42,
+              conversions_by_entry_time: 40,
+              messages: { email: [{ sent: 1200, delivered: 1180, opens: 700, unique_opens: 520, clicks: 140, unique_clicks: 96, unsubscribes: 4, bounces: 20 }] },
+            },
+          },
+        },
+        message: "success",
+      });
+    }
     default:
       return json({ message: `the e2e fake Braze does not answer ${call}` }, 400);
   }

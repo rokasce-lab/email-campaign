@@ -9,6 +9,7 @@ import { canvasCopyEnabled } from "./canvas";
 import { getConfig } from "@/server/config";
 import { brazeConfig, brazeWorkspaces, type BrazeTarget } from "./client";
 import { emailTemplatesUrlFor } from "./dashboard";
+import { brazeResultsEnabled, resultsView, type ResultsView } from "./results";
 
 /**
  * Where a campaign stands in Braze and in reporting, from what the app has
@@ -41,12 +42,14 @@ export type BrazeStatus = {
   naming: NamingRules | null;
   /** null when no dashboard is configured. */
   reporting: ReportingLink | null;
+  /** The Canvas's numbers as last read from Braze; null while BRAZE_RESULTS is off. */
+  results: ResultsView | null;
 };
 
 const latest = (dates: Date[]): string => new Date(Math.max(...dates.map((d) => d.getTime()))).toISOString();
 
 export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
-  const [campaign, spec, templates, blocks, canvases, variables, config] = await Promise.all([
+  const [campaign, spec, templates, blocks, canvases, variables, config, results] = await Promise.all([
     db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) }),
     currentSpec(campaignId),
     db.query.brazeTemplates.findMany({ where: eq(brazeTemplates.campaignId, campaignId) }),
@@ -54,6 +57,7 @@ export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
     db.query.brazeCanvases.findMany({ where: eq(brazeCanvases.campaignId, campaignId) }),
     appVariablesFor(campaignId),
     getConfig(),
+    brazeResultsEnabled() ? resultsView(campaignId) : null,
   ]);
 
   const workspaces = brazeWorkspaces().map((w): WorkspaceStatus => {
@@ -97,5 +101,6 @@ export async function brazeStatus(campaignId: string): Promise<BrazeStatus> {
       campaign_name: spec?.details.campaignName.trim() || campaign?.name,
       jira_key: spec?.details.jiraKey,
     }),
+    results,
   };
 }

@@ -19,6 +19,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { PLACEMENTS, SEND_STATES } from "@/lib/inbox-placement";
 import type { CampaignSpec } from "@/lib/spec/schema";
+import type { ResultsSummary } from "@/lib/braze-results";
 import type {
   ApprovalGate,
   AssetKind,
@@ -594,6 +595,31 @@ export const brazeCanvases = sqliteTable(
   (t) => [uniqueIndex("braze_canvases_campaign_workspace_idx").on(t.campaignId, t.workspace)],
 );
 
+/**
+ * How a campaign's Canvas performed, as Braze counted it: one dated row per
+ * read, so the history stays. Only totals per Canvas, step and variant are
+ * read and kept; nothing about a person. A read that fails writes nothing,
+ * so the newest row is the last good one, with its date.
+ */
+export const brazeResults = sqliteTable(
+  "braze_results",
+  {
+    id: id(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Host plus a fingerprint of the key, as for templates. */
+    workspace: text("workspace").notNull(),
+    /** The workspace's name at the read, for people. */
+    workspaceName: text("workspace_name").notNull(),
+    canvasId: text("canvas_id").notNull(),
+    readAt: integer("read_at", { mode: "timestamp" }).notNull(),
+    summary: text("summary", { mode: "json" }).notNull().$type<ResultsSummary>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("braze_results_campaign_read_idx").on(t.campaignId, t.readAt)],
+);
+
 /* -------------------------------------------------------------- inbox test */
 
 /**
@@ -840,6 +866,7 @@ export const schema = {
   brazeImages,
   brazeBlocks,
   brazeCanvases,
+  brazeResults,
   inboxTestRuns,
   inboxTestMessages,
   aiGenerations,

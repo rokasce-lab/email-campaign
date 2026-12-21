@@ -21,6 +21,7 @@ import { canvasTemplates } from "@/lib/canvas-templates";
 import { SHELL_BLOCKS } from "@/server/templates/blocks";
 import { isEmailIconId } from "@/lib/email-icons";
 import { fetchBrazeImage } from "@/server/assets/braze-image-url";
+import { resultsForExamples } from "@/server/braze/results";
 
 /**
  * The admin surface.
@@ -318,7 +319,9 @@ export async function listExamples() {
     .from(exampleLibrary)
     .leftJoin(workstreams, eq(workstreams.id, exampleLibrary.workstreamId))
     .orderBy(desc(exampleLibrary.createdAt));
-  return rows;
+  // How the campaign each row came from did in Braze, for choosing gold. None while BRAZE_RESULTS is off.
+  const results = await resultsForExamples(rows);
+  return rows.map((r) => ({ ...r, results: results.get(r.id) ?? null }));
 }
 
 /** Campaigns whose approved copy could seed the library. */

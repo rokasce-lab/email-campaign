@@ -48,6 +48,7 @@ const env = {
   BRAZE_PROD_DASHBOARD_WORKSPACE_ID: "",
   BRAZE_CANVAS_DUPLICATE: "",
   BRAZE_APP_COPY: "",
+  BRAZE_RESULTS: "",
   // The inbox test sends to the same made-up workspace, with a key of its own.
   BRAZE_TEST_SEND: process.env.E2E_TEST_SEND_OFF ? "" : "send-enabled",
   BRAZE_TEST_SEND_API_KEY: "[REDACTED]",
